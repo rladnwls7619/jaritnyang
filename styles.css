@@ -1621,3 +1621,39 @@ h3 { font-size: 17px; font-weight: 850; letter-spacing: -.025em; margin: 26px 0 
   .toast { bottom: calc(104px + env(safe-area-inset-bottom)); font-size: 13.5px; }
   .tabbar { grid-template-columns: repeat(3, 1fr); }
 }
+
+/* ── 현재 위치 주변 매장 지도 ── */
+.nearby-map-panel {
+  margin-top: 18px; padding: 24px 26px;
+  border: 1px solid rgba(231,228,218,.9); border-radius: 28px;
+  background: var(--panel); box-shadow: var(--shadow);
+}
+.nearby-map-heading {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 16px; flex-wrap: wrap;
+}
+.nearby-map-heading h2 { font-size: 20px; font-weight: 850; letter-spacing: -.025em; }
+.nearby-map-status { margin: 8px 0 0; color: var(--muted); font-size: 13px; line-height: 1.55; max-width: 560px; }
+.nearby-map-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.nearby-map-shell { position: relative; height: clamp(320px, 44vw, 480px); margin-top: 16px; }
+.nearby-map-shell iframe[hidden] { display: none; }
+.nearby-map-empty {
+  position: absolute; inset: 0; display: grid; place-content: center;
+  justify-items: center; gap: 10px; text-align: center; padding: 24px;
+  color: var(--muted);
+}
+.nearby-map-empty[hidden] { display: none; }
+.nearby-map-empty img { border-radius: 999px; object-fit: cover; }
+.nearby-map-empty p { margin: 0; display: grid; gap: 4px; }
+.nearby-map-empty strong { color: var(--ink, #16211c); font-size: 15px; }
+.nearby-map-empty span { font-size: 13px; line-height: 1.55; }
+.nearby-map-note { margin: 12px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+.badge.unknown { color: var(--muted); background: #ece9df; }
+.ranking-empty { grid-column: 1 / -1; }
+.detail-empty { padding: 32px 12px; }
+@media (max-width: 860px) {
+  .nearby-map-panel { padding: 20px 18px; border-radius: 26px; }
+  .nearby-map-shell { height: 320px; }
+  .nearby-map-actions { width: 100%; }
+  .nearby-map-actions > * { flex: 1 1 auto; }
+}

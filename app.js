@@ -75,11 +75,11 @@ const SEAT_TYPES = {
   group: { label: "단체석", capacity: 6 },
   solo: { label: "1인석", capacity: 1 },
 };
-const STORAGE_KEY = "jaritnyang.mvp.v5";
+const STORAGE_KEY = "jaritnyang.mvp.v6";
+const LEGACY_STORAGE_KEYS = ["jaritnyang.mvp.v5"];
 const GOOGLE_PLACES_SEARCH_ENDPOINT = "/api/google-places-search";
 const GOOGLE_PLACES_NEARBY_ENDPOINT = "/api/google-places-nearby";
 const POINT_COOLDOWN_MS = 60 * 60 * 1000;
-const VERIFIED_VISIT_AD_FEE = 300;
 const TIMER_REFRESH_MS = 1000;
 // ── 등급 · 스트릭 · 랭킹 ──
 // 등급은 포인트와 제보 횟수를 모두 채워야 오른다 (포인트만 모아서는 못 오름).
@@ -92,40 +92,18 @@ const GRADES = [
 const REPORT_POINT_DAILY_CAP = 30; // 제보 포인트 하루 한도 (어뷰징 방지)
 const REPORT_DEDUPE_MS = 30 * 60 * 1000; // 같은 좌석 같은 제보는 30분 내 중복 반영 안 함
 const ACCURACY_CHECK_MS = 15 * 60 * 1000; // 제보 15분 뒤 상태와 비교해 신뢰 점수 반영
-// 동네 랭킹 데모 데이터 (실제 이용자 데이터 아님 — 화면에도 데모로 표시)
-const DEMO_RANKING = [
-  { name: "창가자리냥", points: 620, reports: 48, streak: 12 },
-  { name: "콘센트헌터", points: 480, reports: 36, streak: 9 },
-  { name: "오스카친구", points: 355, reports: 27, streak: 7 },
-  { name: "조용한작업냥", points: 260, reports: 19, streak: 5 },
-  { name: "점심자리요정", points: 180, reports: 14, streak: 4 },
-  { name: "스터디냥이", points: 120, reports: 9, streak: 3 },
-  { name: "카페순례냥", points: 75, reports: 5, streak: 2 },
-  { name: "첫제보냥", points: 40, reports: 2, streak: 1 },
-];
-
-const seedStores = [
-  createStore("gangnam-cafe-luna", "카페 루나 강남", "cafe", "서울 강남구 테헤란로 22길", 12, "콘센트 좌석과 2인석이 많은 카페", 37.501, 127.039),
-  createStore("gangnam-bistro-neul", "비스트로 늘 강남", "food", "서울 강남구 강남대로 96길", 14, "혼밥석과 창가 테이블이 빠르게 도는 식당", 37.499, 127.028),
-  createStore("yeoksam-focus-den", "포커스덴 역삼", "study", "서울 강남구 논현로 85길", 20, "조용한 집중석과 작은 회의 테이블 운영", 37.502, 127.036),
-  createStore("hongdae-study-flow", "스터디플로우 홍대", "study", "서울 마포구 와우산로 29길", 18, "팀플석과 1인 집중석이 함께 있는 공간", 37.556, 126.923),
-  createStore("hongdae-noodle-moon", "누들문 홍대", "food", "서울 마포구 어울마당로 48", 11, "점심과 저녁 회전율이 빠른 캐주얼 식당", 37.552, 126.921),
-  createStore("hapjeong-cafe-bori", "카페 보리 합정", "cafe", "서울 마포구 독막로 6길", 16, "작업하기 좋은 긴 테이블과 창가석 보유", 37.548, 126.914),
-  createStore("seongsu-table-house", "테이블하우스 성수", "food", "서울 성동구 연무장길 8", 10, "점심 시간 회전율이 빠른 작은 식당", 37.544, 127.055),
-  createStore("seongsu-cotton-cafe", "코튼카페 성수", "cafe", "서울 성동구 서울숲4길 21", 15, "디저트 좌석과 작업석이 섞인 카페", 37.546, 127.043),
-  createStore("jamsil-river-cafe", "리버냥 카페 잠실", "cafe", "서울 송파구 올림픽로 35길", 22, "넓은 테이블과 단체석이 많은 카페", 37.515, 127.103),
-  createStore("jamsil-bowl-day", "보울데이 잠실", "food", "서울 송파구 백제고분로 7길", 13, "빠르게 먹고 이동하기 좋은 덮밥 매장", 37.511, 127.083),
-  createStore("itaewon-taco-yard", "타코야드 이태원", "food", "서울 용산구 이태원로 20길", 12, "2인석 중심의 캐주얼 다이닝", 37.534, 126.994),
-  createStore("sinchon-study-nest", "스터디네스트 신촌", "study", "서울 서대문구 연세로 11길", 24, "시험 기간 좌석 변동이 많은 스터디 공간", 37.559, 126.936),
-];
+// 실제 데이터만 표시한다: Supabase에 등록된 매장과 Google Places 결과만 사용하고,
+// 가짜 매장·가짜 좌석·가짜 랭킹은 만들지 않는다. 데이터가 없으면 빈 상태로 보여준다.
+const FAKE_STORE_SOURCES = new Set(["jaritnyang-demo", "jaritnyang-seed", "demo", "seed"]);
 
 const state = loadState();
-let selectedStoreId = state.selectedStoreId || state.stores[0].id;
+let selectedStoreId = state.selectedStoreId || state.stores[0]?.id || null;
 let pendingSeatId = null;
 let seatEditMode = false;
 let selectedSeatId = null;
 function seatTypeOf(seat) { return SEAT_TYPES[seat?.type] ? seat.type : "two"; }
 let isDatabaseConnected = false;
+let locationRequestInFlight = false;
 let seatSessionChannel = null;
 
 const storeList = document.querySelector("#storeList");
@@ -147,6 +125,11 @@ const googleSearchButton = document.querySelector("#googleSearchButton");
 const nearbyButton = document.querySelector("#nearbyButton");
 const searchStatus = document.querySelector("#searchStatus");
 const resetDemoButton = document.querySelector("#resetDemoButton");
+const locateButton = document.querySelector("#locateButton");
+const nearbyMapFrame = document.querySelector("#nearbyMapFrame");
+const nearbyMapEmpty = document.querySelector("#nearbyMapEmpty");
+const nearbyMapStatus = document.querySelector("#nearbyMapStatus");
+const nearbyMapLink = document.querySelector("#nearbyMapLink");
 const checkInDialog = document.querySelector("#checkInDialog");
 const checkInForm = document.querySelector("#checkInForm");
 const authDialog = document.querySelector("#authDialog");
@@ -175,6 +158,8 @@ const visitCodeInput = document.querySelector("#visitCodeInput");
 
 try { render(); } catch(e){ console.error(e); }
 try { initializeDatabase(); } catch(e){ console.error(e); }
+// 페이지가 열리면 현재 위치를 확인해 주변 매장을 지도에 바로 보여준다.
+try { requestCurrentLocation({ auto: true }); } catch(e){ console.error(e); }
 setInterval(tickLiveTimers, TIMER_REFRESH_MS);
 
 searchInput.addEventListener("input", render);
@@ -184,9 +169,16 @@ searchInput.addEventListener("keydown", (event) => {
     searchGooglePlaces();
   }
 });
-categoryFilter.addEventListener("change", render);
+categoryFilter.addEventListener("change", () => {
+  render();
+  if (state.userLocation) {
+    updateNearbyMap(state.userLocation);
+    void fetchNearbyStores(state.userLocation);
+  }
+});
 googleSearchButton.addEventListener("click", searchGooglePlaces);
 nearbyButton.addEventListener("click", findNearbyStores);
+locateButton?.addEventListener("click", findNearbyStores);
 authButton.addEventListener("click", async () => {
   if (state.currentUser) {
     await signOutCurrentUser();
@@ -208,23 +200,32 @@ accountLogoutButton.addEventListener("click", async () => {
   await signOutCurrentUser();
 });
 resetDemoButton.addEventListener("click", () => {
-  localStorage.removeItem(STORAGE_KEY);
+  // 내 포인트·제보 기록만 초기화한다. 실제 등록 매장 데이터는 지우지 않는다.
   const fresh = getInitialState();
-  state.stores = fresh.stores;
   state.points = fresh.points;
   state.gamification = fresh.gamification;
   state.lastPointEarnedAt = fresh.lastPointEarnedAt;
-  state.currentUser = fresh.currentUser;
   state.billingEvents = fresh.billingEvents;
-  state.activeSeat = fresh.activeSeat;
-  selectedStoreId = state.stores[0].id;
+  state.activeSeat = null;
+  state.stores.forEach((store) => {
+    store.seats.forEach((seat) => {
+      if (seat.userToken === "me") {
+        seat.status = "available";
+        seat.startedAt = null;
+        seat.expectedEndAt = null;
+        seat.userToken = null;
+        seat.memo = "";
+        seat.verifiedAt = null;
+      }
+    });
+  });
   saveState();
+  searchStatus.textContent = "내 포인트와 제보 기록을 초기화했어요.";
   render();
 });
 
 authForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  const name = displayNameInput.value.trim() || "자릿냥이";
   const email = emailInput.value.trim();
   const phone = phoneInput.value.trim();
   const contact = email || phone;
@@ -240,39 +241,36 @@ authForm.addEventListener("submit", async (event) => {
     searchStatus.textContent = "전화번호를 숫자 10자리 이상으로 입력해주세요.";
     return;
   }
-  if (window.JaritnyangDB?.isConfigured()) {
-    try {
-      await window.JaritnyangDB.signInWithOtp({ email, phone });
-      searchStatus.textContent = email
-        ? "Supabase 로그인 메일을 보냈어요. 메일 링크를 누른 뒤 다시 자릿냥으로 돌아오세요."
-        : "Supabase 휴대폰 OTP를 보냈어요. OTP 입력 화면은 다음 단계에서 붙이면 됩니다.";
-      authDialog.close();
-      return;
-    } catch (error) {
-      console.warn(error);
-      searchStatus.textContent = "Supabase 로그인이 실패해서 일단 데모 로그인으로 진행할게요.";
-    }
+  if (!window.JaritnyangDB?.isConfigured()) {
+    searchStatus.textContent = "로그인 서버가 아직 연결되지 않았어요. 둘러보기는 로그인 없이 가능해요.";
+    return;
   }
-
-  signInDemoUser(email ? "email" : "phone", name, contact);
-  authDialog.close();
+  try {
+    await window.JaritnyangDB.signInWithOtp({ email, phone });
+    searchStatus.textContent = email
+      ? "로그인 메일을 보냈어요. 메일 링크를 누른 뒤 다시 자릿냥으로 돌아오세요."
+      : "휴대폰으로 인증번호를 보냈어요.";
+    authDialog.close();
+  } catch (error) {
+    console.warn(error);
+    searchStatus.textContent = "로그인 메일을 보내지 못했어요. 이메일 주소를 확인하고 다시 시도해주세요.";
+  }
 });
 
 document.querySelectorAll(".provider-button").forEach((button) => {
   button.addEventListener("click", async () => {
     const provider = button.dataset.provider;
     const label = provider === "kakao" ? "카카오톡" : "구글";
-    if (window.JaritnyangDB?.isConfigured()) {
-      try {
-        await window.JaritnyangDB.signInWithOAuth(provider);
-        return;
-      } catch (error) {
-        console.warn(error);
-        searchStatus.textContent = "간편 로그인이 실패해서 일단 데모 로그인으로 진행할게요.";
-      }
+    if (!window.JaritnyangDB?.isConfigured()) {
+      searchStatus.textContent = `${label} 로그인 서버가 아직 연결되지 않았어요.`;
+      return;
     }
-    signInDemoUser(provider, `${label} 사용자`, `${provider}@demo.local`);
-    authDialog.close();
+    try {
+      await window.JaritnyangDB.signInWithOAuth(provider);
+    } catch (error) {
+      console.warn(error);
+      searchStatus.textContent = `${label} 로그인을 시작하지 못했어요. 잠시 후 다시 시도해주세요.`;
+    }
   });
 });
 
@@ -291,7 +289,7 @@ checkInForm.addEventListener("submit", (event) => {
   if (!pendingSeatId) return;
 
   const store = getSelectedStore();
-  const seat = store.seats.find((item) => item.id === pendingSeatId);
+  const seat = store?.seats.find((item) => item.id === pendingSeatId);
   if (!seat) return;
   if (seat.status === "occupied" && seat.userToken !== "me") {
     searchStatus.textContent = "방금 다른 분이 먼저 등록한 좌석이에요. 다른 좌석을 골라주세요.";
@@ -331,44 +329,14 @@ checkInForm.addEventListener("submit", (event) => {
   render();
 });
 
-function createSeats(count) {
-  // 실제 매장처럼 창가석(상단) · 바석(우측 카운터) · 2/4인 테이블(중앙) 순으로 배치
-  const pattern = ["window", "two", "four", "two", "bar", "four", "two", "window", "group", "solo"];
-  return Array.from({ length: count }, (_, index) => {
-    const type = pattern[index % pattern.length];
-    const pos = getTablePosition(index, count, type);
-    return {
-      id: `seat-${index + 1}`,
-      label: `${SEAT_TYPES[type].label} ${index + 1}`,
-      type,
-      capacity: SEAT_TYPES[type].capacity,
-      x: pos.x, y: pos.y,
-      status: "available", startedAt: null, expectedEndAt: null,
-      userToken: null, memo: "", verifiedAt: null,
-    };
-  });
-}
-
-function getTablePosition(index, count, type) {
-  if (type === "window") return { x: 14 + (index % 4) * 18, y: 13 };
-  if (type === "bar" || type === "solo") return { x: 90, y: 30 + (index % 4) * 16 };
-  const cols = count > 14 ? 4 : 3;
-  const slot = index;
-  return { x: 16 + (slot % cols) * (56 / Math.max(1, cols - 1)), y: 38 + Math.floor(slot / cols) * 17 };
-}
-
-function createStore(id, name, category, address, totalSeats, note, lat = null, lng = null) {
+// 좌석은 지어내지 않는다. 등록된 좌석 데이터가 없으면 빈 배열(=좌석 정보 없음)로 두고,
+// 매장주가 편집 모드에서 직접 테이블을 추가했을 때만 좌석이 생긴다.
+function createStore(id, name, category, address, note, lat = null, lng = null, source = "google-places") {
   return {
     id,
     externalId: null,
-    source: "jaritnyang-demo",
-    adCampaign: {
-      active: id.includes("cafe") || id.includes("bistro"),
-      feePerVerifiedVisit: VERIFIED_VISIT_AD_FEE,
-      verifiedVisits: 0,
-      spend: 0,
-      budget: 50000,
-    },
+    source,
+    adCampaign: null,
     name,
     category,
     address,
@@ -377,12 +345,16 @@ function createStore(id, name, category, address, totalSeats, note, lat = null, 
     lng,
     googleMapsUrl: createGoogleMapsSearchUrl(name, address, lat, lng),
     googleMapsEmbedUrl: createGoogleMapsEmbedUrl(name, address, lat, lng),
-    totalSeats,
+    totalSeats: 0,
     note,
-    seats: createSeats(totalSeats),
+    seats: [],
     floorPlanImage: null,
-    activity: ["아직 등록된 이용 정보가 없습니다."],
+    activity: [],
   };
+}
+
+function isRealStore(store) {
+  return Boolean(store && store.name && !FAKE_STORE_SOURCES.has(store.source));
 }
 
 function getSeatPosition(index, columns, rows) {
@@ -397,9 +369,6 @@ function getSeatPosition(index, columns, rows) {
 }
 
 function getInitialState() {
-  const now = Date.now();
-  const stores = cloneData(seedStores);
-  seedOccupancy(stores, now);
   return {
     points: 0,
     gamification: createGamificationState(),
@@ -407,76 +376,75 @@ function getInitialState() {
     currentUser: null,
     billingEvents: [],
     activeSeat: null,
-    selectedStoreId: stores[0].id,
-    stores,
+    selectedStoreId: null,
+    userLocation: null,
+    stores: [],
   };
 }
 
-function seedOccupancy(stores, now) {
-  stores.forEach((store, storeIndex) => {
-    const occupiedCount = Math.min(store.seats.length - 1, 2 + (storeIndex % 5));
-    for (let index = 0; index < occupiedCount; index += 1) {
-      const seatIndex = (index * 3 + storeIndex) % store.seats.length;
-      const duration = [10, 18, 25, 35, 45, 60][(storeIndex + index) % 6];
-      store.seats[seatIndex] = {
-        ...store.seats[seatIndex],
-        status: "occupied",
-        startedAt: now - (15 + index * 11) * 60 * 1000,
-        expectedEndAt: now + duration * 60 * 1000,
-        userToken: `visitor-${storeIndex}-${index}`,
-        memo: ["노트북 작업", "식사 중", "조용히 이용", "곧 이동", "대화 중"][
-          (storeIndex + index) % 5
-        ],
-      };
-    }
-    store.activity = [
-      `${formatClock(now - 4 * 60 * 1000)} 방문자 업데이트 ${occupiedCount}건이 반영되었습니다.`,
-      `${formatClock(now - 9 * 60 * 1000)} 주변 자리 현황을 새로 확인했습니다.`,
-    ];
-  });
-}
-
 function loadState() {
-  const saved = localStorage.getItem(STORAGE_KEY);
-  if (!saved) return getInitialState();
-
+  const base = getInitialState();
+  let parsed = null;
   try {
-    const parsed = JSON.parse(saved);
-    if (!Array.isArray(parsed.stores) || !parsed.stores.length) return getInitialState();
-    parsed.currentUser ||= null;
-    parsed.billingEvents = Array.isArray(parsed.billingEvents) ? parsed.billingEvents : [];
-    parsed.lastPointEarnedAt = Number.isFinite(parsed.lastPointEarnedAt) ? parsed.lastPointEarnedAt : null;
-    parsed.points = Number.isFinite(parsed.points) ? Math.max(0, parsed.points) : 0;
-    parsed.gamification = normalizeGamification(parsed.gamification);
-    parsed.activeSeat ||= null;
-    parsed.stores = parsed.stores.filter((store) => store && Array.isArray(store.seats) && store.seats.length);
-    if (!parsed.stores.length) return getInitialState();
-    parsed.stores.forEach(ensureStoreShape);
-    if (
-      parsed.activeSeat &&
-      !parsed.stores.some(
-        (store) =>
-          store.id === parsed.activeSeat.storeId &&
-          store.seats.some((seat) => seat.id === parsed.activeSeat.seatId && seat.userToken === "me"),
-      )
-    ) {
-      parsed.activeSeat = null;
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) parsed = JSON.parse(saved);
+  } catch { parsed = null; }
+
+  // 옛 버전(v5)에는 가짜 매장이 들어 있어 매장은 버리고, 내 포인트·기록만 이어받는다.
+  if (!parsed) {
+    for (const key of LEGACY_STORAGE_KEYS) {
+      try {
+        const legacy = localStorage.getItem(key);
+        if (legacy) { parsed = JSON.parse(legacy); break; }
+      } catch { /* 무시 */ }
     }
-    return parsed;
-  } catch {
-    return getInitialState();
+    if (parsed) parsed.stores = [];
   }
+  if (!parsed || typeof parsed !== "object") return base;
+
+  base.points = Number.isFinite(parsed.points) ? Math.max(0, parsed.points) : 0;
+  base.gamification = normalizeGamification(parsed.gamification);
+  base.lastPointEarnedAt = Number.isFinite(parsed.lastPointEarnedAt) ? parsed.lastPointEarnedAt : null;
+  // 가짜(데모) 계정은 이어받지 않는다. 실제 Supabase 계정만 유지한다.
+  base.currentUser = parsed.currentUser?.supabase ? parsed.currentUser : null;
+  base.billingEvents = Array.isArray(parsed.billingEvents) ? parsed.billingEvents : [];
+  base.userLocation =
+    parsed.userLocation && Number.isFinite(parsed.userLocation.lat) && Number.isFinite(parsed.userLocation.lng)
+      ? parsed.userLocation
+      : null;
+  // 저장된 매장은 실제 출처이면서 사용자가 직접 좌석을 등록한 경우만 복원한다.
+  // (구글 검색 결과 자체는 매번 새로 받아오고, 지어낸 좌석은 저장하지 않는다.)
+  base.stores = (Array.isArray(parsed.stores) ? parsed.stores : [])
+    .filter((store) => isRealStore(store) && Array.isArray(store.seats) && store.seats.length > 0);
+  base.stores.forEach(ensureStoreShape);
+  base.selectedStoreId = base.stores.some((store) => store.id === parsed.selectedStoreId)
+    ? parsed.selectedStoreId
+    : base.stores[0]?.id || null;
+  base.activeSeat =
+    parsed.activeSeat &&
+    base.stores.some(
+      (store) =>
+        store.id === parsed.activeSeat.storeId &&
+        store.seats.some((seat) => seat.id === parsed.activeSeat.seatId && seat.userToken === "me"),
+    )
+      ? parsed.activeSeat
+      : null;
+  return base;
 }
 
 function saveState() {
   state.selectedStoreId = selectedStoreId;
+  // 좌석이 등록된 실제 매장만 저장한다. 검색 결과 목록은 저장하지 않는다.
+  const persistable = {
+    ...state,
+    stores: state.stores.filter((store) => isRealStore(store) && store.seats.length > 0),
+  };
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(persistable));
   } catch (error) {
-    // 좌석도 사진(data URL)이 용량을 초과하면 사진만 빼고 다시 저장한다.
     console.warn("상태 저장 실패, 좌석도 사진 없이 재시도합니다.", error);
     try {
-      const slim = cloneData(state);
+      const slim = cloneData(persistable);
       slim.stores.forEach((store) => { store.floorPlanImage = null; });
       localStorage.setItem(STORAGE_KEY, JSON.stringify(slim));
       searchStatus.textContent = "사진이 커서 좌석도 사진은 저장하지 못했어요. 다른 정보는 저장됐습니다.";
@@ -488,13 +456,9 @@ function saveState() {
 
 async function initializeDatabase() {
   const db = window.JaritnyangDB;
-  if (!db?.isConfigured()) {
-    searchStatus.textContent = "Demo mode. Add Supabase values in config.js to use a real DB.";
-    return;
-  }
+  if (!db?.isConfigured()) return;
 
   try {
-    searchStatus.textContent = "Connecting to Supabase DB...";
     db.onAuthStateChange((event, session) => {
       if (event === "SIGNED_OUT") {
         state.currentUser = null;
@@ -519,7 +483,6 @@ async function initializeDatabase() {
 
     await refreshStoresFromDatabase();
     isDatabaseConnected = true;
-    searchStatus.textContent = "Supabase DB connected. Seat updates can now sync in real time.";
 
     seatSessionChannel = db.subscribeToSeatSessions(() => {
       void refreshStoresFromDatabase({ silent: true });
@@ -527,36 +490,46 @@ async function initializeDatabase() {
   } catch (error) {
     console.warn(error);
     isDatabaseConnected = false;
-    searchStatus.textContent = "Supabase DB connection failed. The app is staying in demo mode.";
+    if (!state.userLocation) {
+      searchStatus.textContent = "등록 매장 정보를 불러오지 못했어요. 현재 위치 지도부터 확인해보세요.";
+    }
   }
 }
 
 async function refreshStoresFromDatabase(options = {}) {
   const db = window.JaritnyangDB;
-  if (!db?.isConfigured()) return;
+  if (!db?.isConfigured()) return false;
 
-  const stores = await db.loadStores();
-  if (!stores.length) {
-    if (!options.silent) {
-      searchStatus.textContent = "Supabase is connected, but no stores exist yet. Run supabase-seed.sql first.";
+  const dbStores = (await db.loadStores()).filter(isRealStore);
+  if (!dbStores.length) {
+    // 등록된 실제 매장이 없으면 가짜로 채우지 않고 빈 상태를 유지한다.
+    if (!options.silent && !state.stores.length && !state.userLocation) {
+      searchStatus.textContent = "아직 자릿냥에 등록된 매장이 없어요. 현재 위치 주변 매장을 지도에서 먼저 확인해보세요.";
     }
-    return;
+    return false;
   }
 
-  state.stores = stores;
+  // Supabase에 실제 등록된 매장을 우선 표시하고, 구글 검색 결과는 그 뒤에 붙인다.
+  const dbExternalIds = new Set(dbStores.map((store) => store.externalId).filter(Boolean));
+  const googleStores = state.stores.filter(
+    (store) => store.source === "google-places" && !(store.externalId && dbExternalIds.has(store.externalId)),
+  );
+  state.stores = [...dbStores, ...googleStores];
+  if (state.userLocation) sortStoresByDistance(state.userLocation);
   const selectedExists = state.stores.some((store) => store.id === selectedStoreId);
-  selectedStoreId = selectedExists ? selectedStoreId : state.stores[0].id;
+  selectedStoreId = selectedExists ? selectedStoreId : dbStores[0].id;
   const mySeat = findMyActiveSeat();
-  state.activeSeat = mySeat
-    ? {
-        storeId: mySeat.store.id,
-        seatId: mySeat.seat.id,
-        expectedEndAt: mySeat.seat.expectedEndAt,
-        remoteSessionId: mySeat.seat.remoteSessionId,
-      }
-    : null;
+  if (mySeat) {
+    state.activeSeat = {
+      storeId: mySeat.store.id,
+      seatId: mySeat.seat.id,
+      expectedEndAt: mySeat.seat.expectedEndAt,
+      remoteSessionId: mySeat.seat.remoteSessionId,
+    };
+  }
   saveState();
   render();
+  return true;
 }
 
 function applySupabaseUser(user) {
@@ -589,7 +562,7 @@ async function openAccountDialog() {
   }
 
   accountNameInput.value = state.currentUser.name || "";
-  renderAccountDialog(getDemoAccountData());
+  renderAccountDialog(getLocalAccountData());
   accountDialog.showModal();
 
   const db = window.JaritnyangDB;
@@ -612,7 +585,6 @@ function renderAccountDialog(data) {
   const grade = getGradeInfo(pointBalanceValue, gamification.reportCount);
   const streak = getStreakInfo(gamification.reportDates);
   const trust = getTrustInfo();
-  const myRank = getRankingEntries().find((entry) => entry.isMe)?.rank;
   accountNameInput.value = profile.display_name || user.name || "";
   accountSummary.innerHTML = `
     <div class="account-metric">
@@ -646,9 +618,9 @@ function renderAccountDialog(data) {
       <small>${trust.measured ? `일치 ${trust.confirmed}/${trust.total}` : "제보 15분 뒤부터 반영"}${trust.pending ? ` · 확인 대기 ${trust.pending}건` : ""}</small>
     </div>
     <div class="account-metric">
-      <span>동네 순위 (데모)</span>
-      <strong>${myRank}위</strong>
-      <small>가상 닉네임 기준 데모 랭킹</small>
+      <span>동네 순위</span>
+      <strong>아직 없음</strong>
+      <small>실제 이용자 랭킹 데이터가 쌓이면 표시돼요</small>
     </div>
     <div class="account-metric grade-progress">
       <span>다음 등급</span>
@@ -685,7 +657,7 @@ function renderAccountItems(items = [], formatter, emptyText) {
     .join("");
 }
 
-function getDemoAccountData() {
+function getLocalAccountData() {
   const active = state.activeSeat;
   const activeStore = active ? state.stores.find((store) => store.id === active.storeId) : null;
   const activeSeat = activeStore?.seats.find((seat) => seat.id === active.seatId);
@@ -731,7 +703,7 @@ async function saveAccountProfile() {
       searchStatus.textContent = "닉네임은 화면에 저장됐지만 Supabase 저장은 실패했어요.";
     }
   } else {
-    searchStatus.textContent = "데모 계정 닉네임이 저장되었습니다.";
+    searchStatus.textContent = "닉네임이 이 기기에 저장되었습니다.";
   }
 
   await openAccountDialog();
@@ -793,20 +765,110 @@ async function syncVerifiedVisit(store, seat) {
   }
 }
 
-function signInDemoUser(method, name, contact) {
-  state.currentUser = {
-    id: `user-${hashText(`${method}-${contact}`)}`,
-    method,
-    name,
-    contact,
-    signedInAt: Date.now(),
-  };
-  searchStatus.textContent =
-    `${name}님으로 로그인했습니다. 실제 서비스에서는 Supabase Auth와 ${getAuthMethodLabel(method)} 인증을 연결합니다.`;
-  saveState();
-  render();
+// ── 현재 위치 · 구글 지도 · Places 연동 ──
+// 지도 표시는 API 키 없이 구글 지도 임베드(output=embed)로 현재 위치 주변 매장 핀을 보여준다.
+// 매장 목록·좌석 연동은 서버의 GOOGLE_MAPS_API_KEY가 설정되면 /api/google-places-* 로 자동 활성화된다.
+
+function getNearbySearchQuery() {
+  return { all: "카페 음식점", cafe: "카페", food: "음식점", study: "스터디카페" }[categoryFilter.value] || "카페 음식점";
 }
 
+// 키 없는 구글 지도 임베드: 검색어 + 중심 좌표(ll)를 주면 주변 매장 핀이 표시된다.
+function createNearbyMapEmbedUrl(location, query = getNearbySearchQuery()) {
+  const params = new URLSearchParams({
+    q: query,
+    ll: `${location.lat},${location.lng}`,
+    z: "15",
+    output: "embed",
+  });
+  return `https://maps.google.com/maps?${params.toString()}`;
+}
+
+function createNearbyMapLinkUrl(location, query = getNearbySearchQuery()) {
+  return `https://www.google.com/maps/search/${encodeURIComponent(query)}/@${location.lat},${location.lng},15z`;
+}
+
+function updateNearbyMap(location, statusText) {
+  if (!nearbyMapFrame || !location) return;
+  const query = getNearbySearchQuery();
+  const embedUrl = createNearbyMapEmbedUrl(location, query);
+  if (nearbyMapFrame.dataset.embedUrl !== embedUrl) {
+    nearbyMapFrame.src = embedUrl;
+    nearbyMapFrame.dataset.embedUrl = embedUrl;
+  }
+  nearbyMapFrame.hidden = false;
+  if (nearbyMapEmpty) nearbyMapEmpty.hidden = true;
+  if (nearbyMapLink) nearbyMapLink.href = createNearbyMapLinkUrl(location, query);
+  if (nearbyMapStatus && statusText) nearbyMapStatus.textContent = statusText;
+}
+
+// 목록에서 매장을 고르면 지도도 그 매장 위치로 맞춘다 (목록↔지도 연동).
+function focusNearbyMapOnStore(store) {
+  if (!nearbyMapFrame || !store?.lat || !store?.lng) return;
+  const embedUrl = createGoogleMapsEmbedUrl(store.name, store.address, store.lat, store.lng);
+  nearbyMapFrame.src = embedUrl;
+  nearbyMapFrame.dataset.embedUrl = embedUrl;
+  nearbyMapFrame.hidden = false;
+  if (nearbyMapEmpty) nearbyMapEmpty.hidden = true;
+  if (nearbyMapLink) nearbyMapLink.href = store.googleMapsUrl;
+  if (nearbyMapStatus) {
+    nearbyMapStatus.textContent = `${store.name} 위치를 지도에 표시했어요. 내 주변 전체를 보려면 현재 위치 찾기를 눌러주세요.`;
+  }
+}
+
+function requestCurrentLocation({ auto = false } = {}) {
+  if (locationRequestInFlight) return;
+  if (!navigator.geolocation) {
+    const message = "이 브라우저에서는 위치 확인을 사용할 수 없어요. 동네 이름으로 검색해보세요.";
+    searchStatus.textContent = message;
+    if (nearbyMapStatus) nearbyMapStatus.textContent = message;
+    return;
+  }
+  locationRequestInFlight = true;
+  nearbyButton.disabled = true;
+  if (locateButton) locateButton.disabled = true;
+  if (!auto) searchStatus.textContent = "현재 위치를 확인하는 중입니다.";
+  if (nearbyMapStatus) nearbyMapStatus.textContent = "현재 위치를 확인하는 중이에요. 위치 권한을 허용해주세요.";
+
+  navigator.geolocation.getCurrentPosition(
+    async (position) => {
+      locationRequestInFlight = false;
+      nearbyButton.disabled = false;
+      if (locateButton) locateButton.disabled = false;
+      const location = {
+        lat: position.coords.latitude,
+        lng: position.coords.longitude,
+      };
+      state.userLocation = location;
+      // 지도는 키 없이 즉시 표시하고, 목록 연동은 Places API로 시도한다.
+      updateNearbyMap(location, "현재 위치 주변 매장을 지도에 표시했어요. 목록 연동을 확인하는 중이에요.");
+      sortStoresByDistance(location);
+      saveState();
+      render();
+      await fetchNearbyStores(location);
+    },
+    (geoError) => {
+      locationRequestInFlight = false;
+      nearbyButton.disabled = false;
+      if (locateButton) locateButton.disabled = false;
+      const message =
+        geoError?.code === 1
+          ? "위치 권한이 꺼져 있어요. 사파리 주소창의 '가' 버튼 → 웹사이트 설정에서 위치를 허용한 뒤 현재 위치 찾기를 눌러주세요."
+          : geoError?.code === 3
+            ? "위치를 확인하는 데 시간이 오래 걸려요. 현재 위치 찾기를 다시 눌러주세요."
+            : "현재 위치를 확인하지 못했어요. 동네 이름으로 검색하거나 현재 위치 찾기를 다시 눌러주세요.";
+      searchStatus.textContent = message;
+      if (nearbyMapStatus) nearbyMapStatus.textContent = message;
+      // 저장된 이전 위치가 있으면 그 기준으로라도 지도를 보여준다.
+      if (state.userLocation) updateNearbyMap(state.userLocation);
+    },
+    { enableHighAccuracy: true, maximumAge: 60000, timeout: 10000 },
+  );
+}
+
+function findNearbyStores() {
+  requestCurrentLocation();
+}
 
 // Places API 호출: 실패 사유(키 없음/서버 없음/결과 없음)를 구분해 안내할 수 있게 코드로 던진다.
 async function fetchPlacesItems(url) {
@@ -826,116 +888,108 @@ async function fetchPlacesItems(url) {
 
 function getPlacesFallbackMessage(error, context) {
   const code = error?.message || "";
-  const tail = context === "nearby"
-    ? "대신 데모 매장을 현재 위치와 가까운 순서로 보여드려요."
-    : "대신 현재 데모 매장 목록을 그대로 보여드려요.";
   if (code === "GOOGLE_MAPS_API_KEY_MISSING") {
-    return `실제 가게 검색은 아직 연결 전이에요. 서버(Vercel 환경변수)에 GOOGLE_MAPS_API_KEY를 설정하면 켜집니다. ${tail}`;
+    return context === "nearby"
+      ? "지도의 매장 핀은 바로 확인할 수 있어요. 다만 아래 목록·좌석 연동은 서버에 GOOGLE_MAPS_API_KEY가 설정돼야 켜져요. 키가 생기면 자동으로 연동됩니다."
+      : "지도에서 검색 결과를 바로 확인할 수 있어요. 목록 연동은 서버에 GOOGLE_MAPS_API_KEY가 설정돼야 켜져요.";
   }
   if (code === "EMPTY_NEARBY") {
-    return `반경 1.2km 안에서 찾은 가게가 없어요. ${tail}`;
+    return "반경 1.2km 안에서 목록으로 불러올 가게가 없어요. 지도 핀과 구글맵 링크로 주변을 확인해보세요.";
   }
   if (code === "PLACES_API_NOT_FOUND") {
-    return `가게 검색 서버(/api)를 찾지 못했어요. 배포에 api 함수가 포함됐는지 확인해주세요. ${tail}`;
+    return "가게 검색 서버(/api)를 찾지 못했어요. 지도 핀으로 주변 매장을 먼저 확인해주세요.";
   }
-  return `가게 검색에 연결하지 못했어요. 잠시 후 다시 시도해주세요. ${tail}`;
+  return "가게 목록 연동에 연결하지 못했어요. 지도 핀으로 주변 매장을 먼저 확인해주세요.";
+}
+
+async function fetchNearbyStores(location) {
+  try {
+    const category = categoryFilter.value;
+    const items = await fetchPlacesItems(
+      `${GOOGLE_PLACES_NEARBY_ENDPOINT}?lat=${location.lat}&lng=${location.lng}&category=${category}&display=10`,
+    );
+    const stores = items.map(normalizeGoogleStore);
+    if (!stores.length) throw new Error("EMPTY_NEARBY");
+    stores.forEach((store) => {
+      store.distanceKm =
+        store.lat && store.lng
+          ? calculateDistanceKm(location.lat, location.lng, store.lat, store.lng)
+          : null;
+    });
+    mergeStores(stores);
+    sortStoresByDistance(location);
+    if (!state.stores.some((store) => store.id === selectedStoreId)) {
+      selectedStoreId = state.stores[0]?.id || null;
+    }
+    const message = `현재 위치 주변 매장 ${stores.length}곳을 목록에 불러왔어요. 좌석 현황은 등록된 매장만 표시돼요.`;
+    searchStatus.textContent = message;
+    if (nearbyMapStatus) nearbyMapStatus.textContent = message;
+  } catch (error) {
+    // 키가 없어도 지도는 이미 표시된 상태다. 목록만 비워 두고 사유를 명확히 알린다.
+    const message = getPlacesFallbackMessage(error, "nearby");
+    searchStatus.textContent = message;
+    if (nearbyMapStatus) nearbyMapStatus.textContent = message;
+  } finally {
+    saveState();
+    render();
+  }
 }
 
 async function searchGooglePlaces() {
   const query = buildGoogleQuery();
   if (!query) {
-    searchStatus.textContent = "검색어를 입력하면 Google Places 기준으로 매장을 찾을 수 있어요.";
+    searchStatus.textContent = "검색어를 입력하면 지도와 목록에서 매장을 찾을 수 있어요.";
     return;
   }
 
   googleSearchButton.disabled = true;
-  searchStatus.textContent = `"${query}" 기준으로 Google Places를 확인하는 중입니다.`;
+  searchStatus.textContent = `"${query}" 기준으로 매장을 확인하는 중입니다.`;
+  // 키가 없어도 지도 임베드 검색으로 실제 매장 핀은 바로 보여준다.
+  if (nearbyMapFrame) {
+    const center = state.userLocation;
+    const embedUrl = center
+      ? createNearbyMapEmbedUrl(center, query)
+      : `https://maps.google.com/maps?${new URLSearchParams({ q: query, z: "14", output: "embed" }).toString()}`;
+    nearbyMapFrame.src = embedUrl;
+    nearbyMapFrame.dataset.embedUrl = embedUrl;
+    nearbyMapFrame.hidden = false;
+    if (nearbyMapEmpty) nearbyMapEmpty.hidden = true;
+    if (nearbyMapLink) {
+      nearbyMapLink.href = center
+        ? createNearbyMapLinkUrl(center, query)
+        : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+    }
+    if (nearbyMapStatus) nearbyMapStatus.textContent = `"${query}" 검색 결과를 지도에 표시했어요.`;
+  }
 
   try {
     const items = await fetchPlacesItems(
-      `${GOOGLE_PLACES_SEARCH_ENDPOINT}?query=${encodeURIComponent(query)}&display=5`,
+      `${GOOGLE_PLACES_SEARCH_ENDPOINT}?query=${encodeURIComponent(query)}&display=8`,
     );
     const stores = items.map(normalizeGoogleStore);
     if (!stores.length) {
-      searchStatus.textContent = "구글 검색 결과가 없어서 현재 데모 매장을 유지합니다.";
+      searchStatus.textContent = "목록으로 불러올 검색 결과가 없어요. 지도 핀으로 확인해보세요.";
       return;
     }
-
+    if (state.userLocation) {
+      stores.forEach((store) => {
+        store.distanceKm =
+          store.lat && store.lng
+            ? calculateDistanceKm(state.userLocation.lat, state.userLocation.lng, store.lat, store.lng)
+            : null;
+      });
+    }
     mergeStores(stores);
     selectedStoreId = stores[0].id;
     saveState();
     searchStatus.textContent =
-      `Google Places 결과 ${stores.length}곳을 불러오고, 좌석 현황은 자릿냥 데이터로 연결했습니다.`;
+      `검색 결과 ${stores.length}곳을 목록에 불러왔어요. 좌석 현황은 등록된 매장만 표시돼요.`;
     render();
   } catch (error) {
     searchStatus.textContent = getPlacesFallbackMessage(error, "search");
   } finally {
     googleSearchButton.disabled = false;
   }
-}
-
-async function findNearbyStores() {
-  if (!navigator.geolocation) {
-    searchStatus.textContent = "이 브라우저에서는 위치 확인을 사용할 수 없어요.";
-    return;
-  }
-
-  nearbyButton.disabled = true;
-  searchStatus.textContent = "현재 위치를 확인하는 중입니다.";
-
-  navigator.geolocation.getCurrentPosition(
-    async (position) => {
-      const location = {
-        lat: position.coords.latitude,
-        lng: position.coords.longitude,
-      };
-      state.userLocation = location;
-      searchStatus.textContent = "내 위치 주변 매장을 Google Places 기준으로 확인하는 중입니다.";
-
-      try {
-        const category = categoryFilter.value;
-        const items = await fetchPlacesItems(
-          `${GOOGLE_PLACES_NEARBY_ENDPOINT}?lat=${location.lat}&lng=${location.lng}&category=${category}&display=8`,
-        );
-        const stores = items.map(normalizeGoogleStore);
-        if (!stores.length) throw new Error("EMPTY_NEARBY");
-        stores.forEach((store) => {
-          store.distanceKm =
-            store.lat && store.lng
-              ? calculateDistanceKm(location.lat, location.lng, store.lat, store.lng)
-              : null;
-        });
-
-        mergeStores(stores);
-        sortStoresByDistance(location);
-        selectedStoreId = stores[0].id;
-        searchStatus.textContent =
-          `내 위치 주변 Google Places 결과 ${stores.length}곳을 불러왔습니다.`;
-      } catch (error) {
-        sortStoresByDistance(location);
-        selectedStoreId = state.stores[0].id;
-        searchStatus.textContent = getPlacesFallbackMessage(error, "nearby");
-      } finally {
-        saveState();
-        render();
-        nearbyButton.disabled = false;
-      }
-    },
-    (geoError) => {
-      searchStatus.textContent =
-        geoError?.code === 1
-          ? "위치 권한이 꺼져 있어요. 사파리 주소창의 '가' 버튼 → 웹사이트 설정에서 위치를 허용한 뒤 다시 눌러주세요."
-          : geoError?.code === 3
-            ? "위치를 확인하는 데 시간이 오래 걸려요. 잠시 후 다시 시도해주세요."
-            : "현재 위치를 확인하지 못했어요. 데모 매장 목록에서 동네를 검색해보세요.";
-      nearbyButton.disabled = false;
-    },
-    {
-      enableHighAccuracy: true,
-      maximumAge: 60000,
-      timeout: 10000,
-    },
-  );
 }
 
 function buildGoogleQuery() {
@@ -957,23 +1011,22 @@ function normalizeGoogleStore(item) {
   const lat = item.location?.latitude || null;
   const lng = item.location?.longitude || null;
   const seed = hashText(`${item.id}-${name}-${address}`);
-  const totalSeats = 8 + (seed % 18);
+  // 좌석 수·현황은 지어내지 않는다. 등록 데이터가 없으면 "좌석 정보 없음"으로 표시한다.
   const store = createStore(
     `google-${seed}`,
     name,
     category,
     address,
-    totalSeats,
-    getGoogleTypeLabel(item.types) || "Google Places로 찾은 매장",
+    getGoogleTypeLabel(item.types) || "구글 지도에서 찾은 매장",
     lat,
     lng,
+    "google-places",
   );
   store.externalId = item.id || `${lat}-${lng}`;
-  store.source = "google-places";
   store.roadAddress = address;
   store.googleMapsUrl = createGoogleMapsSearchUrl(name, address, lat, lng, item.id);
   store.googleMapsEmbedUrl = createGoogleMapsEmbedUrl(name, address, lat, lng);
-  store.activity = ["Google Places 결과에 자릿냥 좌석 데이터를 연결했습니다."];
+  store.activity = [];
   ensureStoreShape(store);
   return store;
 }
@@ -984,15 +1037,26 @@ function mergeStores(stores) {
       (item) => item.externalId && item.externalId === store.externalId,
     );
     if (existingIndex >= 0) {
+      const existing = state.stores[existingIndex];
+      // 자릿냥에 등록된 매장(Supabase)의 좌석 데이터가 구글 결과보다 우선한다.
+      if (existing.source !== "google-places") return;
       state.stores[existingIndex] = {
-        ...state.stores[existingIndex],
+        ...existing,
         ...store,
-        seats: state.stores[existingIndex].seats,
-        activity: state.stores[existingIndex].activity,
+        seats: existing.seats,
+        totalSeats: existing.seats.length,
+        activity: existing.activity,
+        floorPlanImage: existing.floorPlanImage,
       };
     } else {
-      state.stores.unshift(store);
+      state.stores.push(store);
     }
+  });
+  // 등록 매장 우선, 그다음 거리순
+  state.stores.sort((a, b) => {
+    const aRank = a.source === "google-places" ? 1 : 0;
+    const bRank = b.source === "google-places" ? 1 : 0;
+    return aRank - bRank || (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity);
   });
 }
 
@@ -1228,26 +1292,11 @@ function showToast(message) {
   toastTimer = window.setTimeout(() => toast.classList.remove("show"), 4200);
 }
 
+// 실제 이용자 랭킹 데이터가 아직 없어 순위를 만들지 않는다.
+// (profiles 테이블은 본인 행만 읽을 수 있어 전체 랭킹 조회가 불가능하다.
+//  랭킹용 공개 뷰/정책이 생기면 여기서 실제 데이터를 불러오면 된다.)
 function getRankingEntries() {
-  const g = ensureGamification();
-  const me = {
-    name: state.currentUser?.name || "나",
-    points: state.points,
-    reports: g.reportCount,
-    streak: getStreakInfo(g.reportDates).current,
-    isMe: true,
-  };
-  const entries = [...DEMO_RANKING.map((entry) => ({ ...entry, isMe: false })), me].sort(
-    (a, b) => b.points - a.points || b.reports - a.reports || a.name.localeCompare(b.name, "ko"),
-  );
-  let rank = 0;
-  entries.forEach((entry, i) => {
-    if (i === 0 || entry.points !== entries[i - 1].points || entry.reports !== entries[i - 1].reports) {
-      rank = i + 1;
-    }
-    entry.rank = rank;
-  });
-  return entries;
+  return [];
 }
 
 function renderGamificationHeader() {
@@ -1266,27 +1315,15 @@ function renderGamificationHeader() {
 
 function renderRanking() {
   if (!rankingList) return;
-  const store = getSelectedStore();
-  const district = store?.address?.match(/([가-힣]+구|[가-힣]+동)/)?.[1] || "우리 동네";
-  if (rankingTitle) rankingTitle.textContent = `${district} 냥 랭킹`;
-  const entries = getRankingEntries();
-  const me = entries.find((entry) => entry.isMe);
-  if (rankingMyRank) rankingMyRank.textContent = `내 순위 ${me.rank}위 · ${me.points}P`;
-  rankingList.innerHTML = entries
-    .map((entry) => {
-      const grade = getGradeInfo(entry.points, entry.reports);
-      return `
-        <div class="ranking-row ${entry.isMe ? "is-me" : ""}">
-          <span class="ranking-rank ${entry.rank <= 3 ? "top" : ""}">${entry.rank}</span>
-          <div class="ranking-user">
-            <strong>${escapeHtml(entry.name)}${entry.isMe ? " (나)" : ""}</strong>
-            <span>제보 ${entry.reports}회 · 연속 ${entry.streak}일</span>
-          </div>
-          <span class="grade-chip" data-grade="${grade.index}">${grade.name}</span>
-          <strong class="ranking-points">${entry.points}P</strong>
-        </div>`;
-    })
-    .join("");
+  const g = ensureGamification();
+  if (rankingTitle) rankingTitle.textContent = "우리 동네 냥 랭킹";
+  if (rankingMyRank) rankingMyRank.textContent = `내 기록 ${state.points}P · 제보 ${g.reportCount}회`;
+  rankingList.innerHTML = `
+    <div class="empty-state oscar-empty ranking-empty">
+      <img src="./assets/oscar-face.jpg" alt="" width="72" height="72" />
+      <p><strong>아직 랭킹 데이터가 없어요.</strong>
+      <span>실제 이용자들의 제보가 쌓이면 순위가 여기에 표시돼요. 지금은 내 포인트와 제보 기록만 확인할 수 있어요.</span></p>
+    </div>`;
 }
 
 function render() {
@@ -1366,7 +1403,8 @@ function renderStoreList() {
   });
 
   if (!stores.length) {
-    storeList.innerHTML = '<div class="empty-state oscar-empty"><img src="./assets/oscar.jpg" alt="" width="120" height="120" /><p><strong>앗, 맞는 자리가 없어요.</strong><span>다른 동네나 매장명으로 다시 찾아볼까요? 오스카가 계속 살펴보고 있을게요.</span></p></div>';
+    const hasAnyStore = state.stores.length > 0;
+    storeList.innerHTML = `<div class="empty-state oscar-empty"><img src="./assets/oscar.jpg" alt="" width="120" height="120" /><p><strong>${hasAnyStore ? "조건에 맞는 매장이 없어요." : "아직 등록된 매장이 없어요."}</strong><span>${hasAnyStore ? "검색어나 카테고리를 바꿔보세요." : "위 지도에서 현재 위치 주변 매장을 먼저 확인해보세요. 자릿냥에 등록된 매장과 실제 제보가 생기면 여기에 표시돼요."}</span></p></div>`;
     return;
   }
 
@@ -1380,20 +1418,22 @@ function renderStoreList() {
     const button = document.createElement("button");
     button.type = "button";
     button.className = `store-button ${store.id === selectedStoreId ? "active" : ""}`;
+    const hasSeatData = store.seats.length > 0;
     button.innerHTML = `
       <div class="store-name-row">
         <strong>${escapeHtml(store.name)}</strong>
-        <span class="badge ${store.adCampaign?.active ? "ad" : stats.badgeType}">${store.adCampaign?.active ? "광고" : stats.label}</span>
+        <span class="badge ${hasSeatData ? stats.badgeType : "unknown"}">${hasSeatData ? stats.label : "좌석 정보 없음"}</span>
       </div>
       <p class="store-address">${escapeHtml(store.address)}</p>
-      <div class="avail-bar" aria-hidden="true"><i style="width:${store.totalSeats ? Math.round((stats.available / store.totalSeats) * 100) : 0}%"></i></div>
+      ${hasSeatData ? `<div class="avail-bar" aria-hidden="true"><i style="width:${Math.round((stats.available / store.totalSeats) * 100)}%"></i></div>` : ""}
       <div class="meta-row">
-        <span class="store-note">잔여 ${stats.available}석 / 전체 ${store.totalSeats}석</span>
+        <span class="store-note">${hasSeatData ? `잔여 ${stats.available}석 / 전체 ${store.totalSeats}석` : "아직 좌석 현황이 등록되지 않았어요"}</span>
         <span class="store-note">${getStoreDistanceText(store)}</span>
       </div>
     `;
     button.addEventListener("click", () => {
       selectedStoreId = store.id;
+      focusNearbyMapOnStore(store);
       saveState();
       render();
     });
@@ -1403,7 +1443,19 @@ function renderStoreList() {
 
 function renderStoreDetail() {
   const store = getSelectedStore();
+  if (!store) {
+    storeDetail.innerHTML = `
+      <div class="detail-inner">
+        <div class="empty-state oscar-empty detail-empty">
+          <img src="./assets/oscar.jpg" alt="" width="140" height="140" />
+          <p><strong>아직 보여줄 매장이 없어요.</strong>
+          <span>현재 위치 주변 매장은 위 지도에서 바로 확인할 수 있어요. 자릿냥에 등록된 매장이 생기면 좌석 현황과 함께 여기에 표시돼요.</span></p>
+        </div>
+      </div>`;
+    return;
+  }
   const stats = getStoreStats(store);
+  const hasSeatData = store.seats.length > 0;
   const cooldown = getPointCooldown();
   const leaveButtonLabel =
     cooldown.remainingMs > 0
@@ -1418,7 +1470,7 @@ function renderStoreDetail() {
           <p class="store-address">${escapeHtml(store.address)}</p>
           <p class="store-note">${escapeHtml(store.note)}</p>
         </div>
-        <span class="badge ${stats.badgeType}">${stats.label}</span>
+        <span class="badge ${hasSeatData ? stats.badgeType : "unknown"}">${hasSeatData ? stats.label : "좌석 정보 없음"}</span>
       </div>
 
       <div class="map-hero">
@@ -1440,42 +1492,46 @@ function renderStoreDetail() {
           allowfullscreen
         ></iframe>
         <div class="map-overlay">
-          <span class="map-chip good">빈자리 ${stats.available}석</span>
-          <span class="map-chip soon">곧 빔 ${stats.soon}석</span>
-          <span class="map-chip">전체 ${store.totalSeats}석</span>
+          ${hasSeatData
+            ? `<span class="map-chip good">빈자리 ${stats.available}석</span>
+               <span class="map-chip soon">곧 빔 ${stats.soon}석</span>
+               <span class="map-chip">전체 ${store.totalSeats}석</span>`
+            : '<span class="map-chip">좌석 현황 아직 등록 안 됨</span>'}
         </div>
       </div>
       </div>
 
+      ${store.adCampaign?.active ? `
       <div class="business-panel">
         <div class="business-card">
           <span>광고 상태</span>
-          <strong>${store.adCampaign?.active ? "운영 중" : "미운영"}</strong>
+          <strong>운영 중</strong>
         </div>
         <div class="business-card">
           <span>검증 방문</span>
-          <strong>${store.adCampaign?.verifiedVisits || 0}건</strong>
+          <strong>${store.adCampaign.verifiedVisits || 0}건</strong>
         </div>
         <div class="business-card">
-          <span>예상 광고비</span>
-          <strong>${formatCurrency(store.adCampaign?.spend || 0)}</strong>
+          <span>광고비</span>
+          <strong>${formatCurrency(store.adCampaign.spend || 0)}</strong>
         </div>
-      </div>
+      </div>` : ""}
 
       <div class="stats-grid">
         <div class="stat">
           <span>지금 남은 자리</span>
-          <strong>${stats.available}</strong>
+          <strong>${hasSeatData ? stats.available : "-"}</strong>
         </div>
         <div class="stat">
           <span>곧 비는 자리</span>
-          <strong>${stats.soon}</strong>
+          <strong>${hasSeatData ? stats.soon : "-"}</strong>
         </div>
         <div class="stat">
-          <span>냥뢰도</span>
-          <strong>${stats.reliability}%</strong>
+          <span>등록된 좌석</span>
+          <strong>${hasSeatData ? `${store.totalSeats}석` : "없음"}</strong>
         </div>
       </div>
+      ${hasSeatData ? "" : '<p class="policy-note">이 매장은 아직 좌석 현황이 등록되지 않았어요. 매장주라면 아래 매장주 수정에서 실제 테이블을 추가할 수 있어요.</p>'}
 
       <div class="action-row">
         ${
@@ -1488,7 +1544,6 @@ function renderStoreDetail() {
             ? `<button id="verifyVisitButton" class="primary-button" type="button">${getActiveSeat(store)?.verifiedAt ? "방문 인증 완료" : "방문 인증"}</button>`
             : ""
         }
-        <button id="simulateButton" class="ghost-button" type="button">방문자 업데이트 추가</button>
       </div>
       ${
         state.activeSeat?.storeId === store.id
@@ -1527,14 +1582,18 @@ function renderStoreDetail() {
           ${store.floorPlanImage ? "" : '<div class="floor-zones" aria-hidden="true"><span class="zone window">창가</span><span class="zone counter">카운터 · 바석</span><span class="zone door">입구</span><span class="zone hall">테이블석</span></div>'}
         </div>
         <p class="seat-map-help">
-          ${seatEditMode ? "수정 모드: 테이블을 끌어서 배치하고, 눌러서 선택한 뒤 유형·상태를 바꾸세요. 빈 공간을 누르면 선택한 유형의 테이블이 추가됩니다." : "빈 테이블을 누르면 오스카가 그 자리를 맡아줘요. 예상 이용 시간을 알려주세요."}
+          ${seatEditMode
+            ? "수정 모드: 실제 테이블만 추가해주세요. 테이블을 끌어서 배치하고, 눌러서 선택한 뒤 유형·상태를 바꾸세요. 빈 공간을 누르면 선택한 유형의 테이블이 추가됩니다."
+            : hasSeatData
+              ? "빈 테이블을 누르면 오스카가 그 자리를 맡아줘요. 예상 이용 시간을 알려주세요."
+              : "아직 등록된 테이블이 없어요. 매장주 수정에서 실제 좌석을 등록하면 현황이 표시돼요."}
         </p>
       </div>
 
       <h3>최근 냥보</h3>
-      <ul class="activity-list">
-        ${store.activity.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}
-      </ul>
+      ${store.activity.length
+        ? `<ul class="activity-list">${store.activity.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>`
+        : '<p class="empty-state">아직 등록된 이용 정보가 없어요.</p>'}
     </div>
   `;
 
@@ -1648,8 +1707,8 @@ function renderStoreDetail() {
     saveState(); render();
   });
 
-  document.querySelector("#removeSeatButton").addEventListener("click", () => {
-    if (store.seats.length <= 1) return;
+  document.querySelector("#removeSeatButton")?.addEventListener("click", () => {
+    if (!store.seats.length) return;
     const lastSeat = store.seats.find((item) => item.id === selectedSeatId) || store.seats[store.seats.length - 1];
     if (lastSeat.userToken === "me") {
       searchStatus.textContent = "내가 이용 중인 좌석은 삭제할 수 없어요. 먼저 자리를 비워주세요.";
@@ -1686,11 +1745,6 @@ function renderStoreDetail() {
     visitDialog.showModal();
   });
 
-  document.querySelector("#simulateButton").addEventListener("click", () => {
-    simulateVisitorUpdate(store);
-    saveState();
-    render();
-  });
 }
 
 function openCheckInDialog(seat) {
@@ -1786,9 +1840,14 @@ function verifyCurrentVisit() {
     return;
   }
 
-  const code = visitCodeInput.value.trim().toUpperCase();
-  if (code !== "NYANG") {
-    searchStatus.textContent = "방문 인증 코드를 확인해주세요. 데모 코드는 NYANG입니다.";
+  const code = visitCodeInput.value.trim();
+  if (!code) {
+    searchStatus.textContent = "매장에서 발급한 방문 인증 코드를 입력해주세요.";
+    return;
+  }
+  // 매장 코드 검증 서버가 연동되기 전에는 인증된 것으로 처리하지 않는다.
+  if (store.source === "google-places" || !window.JaritnyangDB?.isConfigured() || !state.currentUser?.supabase) {
+    searchStatus.textContent = "이 매장은 아직 방문 인증 코드가 연동되지 않았어요. 인증 없이도 자리 비우기는 가능해요.";
     return;
   }
 
@@ -1816,14 +1875,14 @@ function verifyCurrentVisit() {
     `${formatClock(now)} ${state.currentUser.name}님의 실제 방문이 인증되었습니다.`,
     ...store.activity.filter((item) => !item.includes("아직 등록된")),
   ].slice(0, 5);
-  searchStatus.textContent = "방문 인증이 완료되었습니다. 실제 서비스에서는 QR/NFC/영수증 코드로 검증합니다.";
+  searchStatus.textContent = "방문 인증이 완료되었습니다.";
   saveState();
   render();
 }
 
 function recordVerifiedVisit(store, now) {
   ensureAdCampaign(store);
-  if (!store.adCampaign.active) return;
+  if (!store.adCampaign?.active) return;
 
   store.adCampaign.verifiedVisits += 1;
   store.adCampaign.spend += store.adCampaign.feePerVerifiedVisit;
@@ -1836,23 +1895,6 @@ function recordVerifiedVisit(store, now) {
     createdAt: now,
   });
   state.billingEvents = state.billingEvents.slice(0, 20);
-}
-
-function simulateVisitorUpdate(store) {
-  const availableSeat = store.seats.find((seat) => seat.status === "available");
-  if (!availableSeat) return;
-
-  const now = Date.now();
-  const duration = [30, 45, 60, 90][Math.floor(Math.random() * 4)];
-  availableSeat.status = "occupied";
-  availableSeat.startedAt = now;
-  availableSeat.expectedEndAt = now + duration * 60 * 1000;
-  availableSeat.userToken = `visitor-${Math.random().toString(16).slice(2)}`;
-  availableSeat.memo = "방문자 냥보";
-  store.activity = [
-    `${formatClock(now)} 다른 방문자가 ${availableSeat.label} 이용 시간을 ${duration}분으로 등록했습니다.`,
-    ...store.activity.filter((item) => !item.includes("아직 등록된")),
-  ].slice(0, 5);
 }
 
 function expireSeats() {
@@ -1878,6 +1920,7 @@ function expireSeats() {
 }
 
 function ensureStoreShape(store) {
+  store.seats = Array.isArray(store.seats) ? store.seats : [];
   store.activity = Array.isArray(store.activity) ? store.activity : [];
   store.totalSeats = store.seats.length;
   store.roadAddress ||= store.address;
@@ -1899,13 +1942,8 @@ function ensureStoreShape(store) {
 }
 
 function ensureAdCampaign(store) {
-  store.adCampaign ||= {
-    active: false,
-    feePerVerifiedVisit: VERIFIED_VISIT_AD_FEE,
-    verifiedVisits: 0,
-    spend: 0,
-    budget: 50000,
-  };
+  // 실제 캠페인 데이터가 없으면 없는 것으로 둔다 (광고비·예산을 지어내지 않음).
+  if (!store.adCampaign?.active) store.adCampaign = null;
 }
 
 function getActiveSeat(store) {
@@ -1914,17 +1952,15 @@ function getActiveSeat(store) {
 }
 
 function getSelectedStore() {
-  return state.stores.find((store) => store.id === selectedStoreId) || state.stores[0];
+  return state.stores.find((store) => store.id === selectedStoreId) || state.stores[0] || null;
 }
 
 function getStoreStats(store) {
   const available = store.seats.filter((seat) => seat.status === "available").length;
-  const occupied = store.totalSeats - available;
   const soon = store.seats.filter((seat) => {
     if (seat.status !== "occupied") return false;
     return seat.expectedEndAt - Date.now() <= 15 * 60 * 1000;
   }).length;
-  const reliability = Math.min(99, Math.max(72, Math.round(96 - occupied * 1.4 + soon * 1.8)));
   let badgeType = "good";
   let label = "여유";
   if (available <= 2 && soon > 0) {
@@ -1937,7 +1973,6 @@ function getStoreStats(store) {
   return {
     available,
     soon,
-    reliability,
     badgeType,
     label,
     soonText: soon > 0 ? `${soon}석 15분 내 예상` : "여유 있음",
@@ -2046,7 +2081,11 @@ function sortStoresByDistance(location) {
     store.distanceKm =
       store.lat && store.lng ? calculateDistanceKm(location.lat, location.lng, store.lat, store.lng) : null;
   });
-  state.stores.sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
+  state.stores.sort((a, b) => {
+    const aRank = a.source === "google-places" ? 1 : 0;
+    const bRank = b.source === "google-places" ? 1 : 0;
+    return aRank - bRank || (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity);
+  });
 }
 
 function calculateDistanceKm(lat1, lng1, lat2, lng2) {
@@ -2078,7 +2117,7 @@ function getAuthMethodLabel(method) {
     phone: "전화번호",
     kakao: "카카오톡",
     google: "구글",
-  }[method] || "데모";
+  }[method] || "기타";
 }
 
 function formatCurrency(value) {
@@ -2121,7 +2160,7 @@ function hashText(value) {
 }
 
 function getSourceLabel(source) {
-  return source === "google-places" ? "구글 기준" : "데모 기준";
+  return source === "google-places" ? "구글 지도" : "자릿냥 등록";
 }
 
 function createGoogleMapsSearchUrl(name, address, lat, lng, placeId = null) {

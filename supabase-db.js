@@ -144,7 +144,11 @@
 
     const user = userData?.user || null;
     const visits = visitsResponse.error ? [] : visitsResponse.data || [];
-    return (storesResponse.data || []).map((store) =>
+    // 시드(가짜) 매장은 실제 등록 매장이 아니므로 표시하지 않는다.
+    const realStores = (storesResponse.data || []).filter(
+      (store) => !["jaritnyang-seed", "jaritnyang-demo", "seed", "demo"].includes(store.external_source),
+    );
+    return realStores.map((store) =>
       mapStore(store, sessionsResponse.data || [], visits, user?.id || null),
     );
   }
@@ -157,9 +161,9 @@
       .sort((a, b) => String(a.label).localeCompare(String(b.label), "ko"))
       .map((seat, index) => mapSeat(seat, activeBySeatId.get(seat.id), verifiedBySessionId, currentUserId, index));
 
-    const campaign = (row.ad_campaigns || []).find((item) => item.status === "active");
+    const campaign = (row.ad_campaigns || []).find((item) => item.status === "active") || null;
     const verifiedVisits = visits.filter((visit) => visit.store_id === row.id).length;
-    const feePerVerifiedVisit = campaign?.fee_per_verified_visit || 300;
+    const feePerVerifiedVisit = campaign?.fee_per_verified_visit ?? null;
 
     return {
       id: row.id,
@@ -174,18 +178,20 @@
       googleMapsUrl: createGoogleMapsSearchUrl(row.name, row.address, row.latitude, row.longitude),
       googleMapsEmbedUrl: createGoogleMapsEmbedUrl(row.name, row.address, row.latitude, row.longitude),
       totalSeats: row.total_seats || seats.length,
-      note: "Supabase DB connected store",
+      note: "자릿냥에 등록된 매장",
       seats,
       floorPlanImage: row.floor_plan_image_url || null,
-      adCampaign: {
-        active: Boolean(campaign),
-        id: campaign?.id || null,
-        feePerVerifiedVisit,
-        verifiedVisits,
-        spend: verifiedVisits * feePerVerifiedVisit,
-        budget: campaign?.daily_budget || 50000,
-      },
-      activity: ["Supabase DB data is loaded."],
+      adCampaign: campaign
+        ? {
+            active: true,
+            id: campaign.id,
+            feePerVerifiedVisit,
+            verifiedVisits,
+            spend: verifiedVisits * (feePerVerifiedVisit || 0),
+            budget: campaign.daily_budget ?? null,
+          }
+        : null,
+      activity: [],
     };
   }
 
