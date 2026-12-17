@@ -1,9 +1,10 @@
-const CACHE_NAME = "jaritnyang-pwa-v17";
+const CACHE_NAME = "jaritnyang-pwa-v18";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./offline.html",
   "./styles.css?v=ui-10",
+  "./doc.css?v=1",
   "./config.js?v=db-5",
   "./supabase-db.js?v=db-6",
   "./app.js?v=ui-10",
