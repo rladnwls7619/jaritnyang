@@ -1,3 +1,11 @@
+const SEAT_TYPES = {
+  two: { label: "2인석", capacity: 2 },
+  four: { label: "4인석", capacity: 4 },
+  window: { label: "창가석", capacity: 2 },
+  bar: { label: "바석", capacity: 1 },
+  group: { label: "단체석", capacity: 6 },
+  solo: { label: "1인석", capacity: 1 },
+};
 const STORAGE_KEY = "jaritnyang.mvp.v5";
 const GOOGLE_PLACES_SEARCH_ENDPOINT = "/api/google-places-search";
 const GOOGLE_PLACES_NEARBY_ENDPOINT = "/api/google-places-nearby";
@@ -25,14 +33,6 @@ let selectedStoreId = state.selectedStoreId || state.stores[0].id;
 let pendingSeatId = null;
 let seatEditMode = false;
 let selectedSeatId = null;
-const SEAT_TYPES = {
-  two: { label: "2인석", capacity: 2 },
-  four: { label: "4인석", capacity: 4 },
-  window: { label: "창가석", capacity: 2 },
-  bar: { label: "바석", capacity: 1 },
-  group: { label: "단체석", capacity: 6 },
-  solo: { label: "1인석", capacity: 1 },
-};
 function seatTypeOf(seat) { return SEAT_TYPES[seat?.type] ? seat.type : "two"; }
 let isDatabaseConnected = false;
 let seatSessionChannel = null;
