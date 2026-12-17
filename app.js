@@ -1635,7 +1635,7 @@ function renderStoreList() {
 
   if (!stores.length) {
     const hasAnyStore = state.stores.length > 0;
-    storeList.innerHTML = `<div class="empty-state oscar-empty"><img src="./assets/oscar.jpg" alt="" width="120" height="120" /><p><strong>${hasAnyStore ? "조건에 맞는 매장이 없어요." : "아직 등록된 매장이 없어요."}</strong><span>${hasAnyStore ? "검색어나 카테고리를 바꿔보세요." : "매장주라면 첫 매장을 등록하고 실제 좌석 배치를 만들어보세요."}</span></p><button class="primary-button register-store-button empty-register-button" type="button">매장 등록</button></div>`;
+    storeList.innerHTML = `<div class="empty-state oscar-empty"><img src="./assets/oscar.jpg" alt="" width="120" height="120" /><p><strong>${hasAnyStore ? "조건에 맞는 매장이 없어요." : "아직 등록된 매장이 없어요."}</strong><span>${hasAnyStore ? "검색어나 카테고리를 바꿔보세요." : "매장주라면 첫 매장을 등록하고 실제 좌석 배치를 만들어보세요."}</span></p></div>`;
     return;
   }
 
@@ -1681,7 +1681,7 @@ function renderStoreDetail() {
           <img src="./assets/oscar.jpg" alt="" width="140" height="140" />
           <p><strong>아직 보여줄 매장이 없어요.</strong>
           <span>현재 위치 주변 매장은 위 지도에서 바로 확인할 수 있어요. 매장주라면 매장을 등록하고 좌석 배치를 시작해보세요.</span></p>
-          <button class="primary-button register-store-button empty-register-button" type="button">매장 등록</button>
+          
         </div>
       </div>`;
     return;
