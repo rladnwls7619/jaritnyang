@@ -1,13 +1,15 @@
-const CACHE_NAME = "jaritnyang-pwa-v10";
+const CACHE_NAME = "jaritnyang-pwa-v11";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./offline.html",
-  "./styles.css?v=logo-1",
+  "./styles.css?v=ui-4",
   "./config.js?v=db-5",
   "./supabase-db.js?v=db-5",
-  "./app.js?v=db-5",
+  "./app.js?v=ui-4",
   "./manifest.webmanifest",
+  "./assets/oscar.jpg",
+  "./assets/oscar-face.jpg",
   "./icons/jaritnyang-cat-192.png",
   "./icons/jaritnyang-cat-512.png",
 ];

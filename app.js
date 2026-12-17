@@ -902,7 +902,7 @@ function renderStoreList() {
   });
 
   if (!stores.length) {
-    storeList.innerHTML = '<p class="empty-state">조건에 맞는 매장이 없습니다.</p>';
+    storeList.innerHTML = '<div class="empty-state oscar-empty"><img src="./assets/oscar.jpg" alt="" width="120" height="120" /><p><strong>앗, 맞는 자리가 없어요.</strong><span>다른 동네나 매장명으로 다시 찾아볼까요? 오스카가 계속 살펴보고 있을게요.</span></p></div>';
     return;
   }
 
@@ -1063,7 +1063,7 @@ function renderStoreDetail() {
           ${store.floorPlanImage ? "" : '<div class="floor-zones" aria-hidden="true"><span class="zone window">창가</span><span class="zone counter">카운터 · 바석</span><span class="zone door">입구</span><span class="zone hall">테이블석</span></div>'}
         </div>
         <p class="seat-map-help">
-          ${seatEditMode ? "수정 모드: 테이블을 끌어서 배치하고, 눌러서 선택한 뒤 유형·상태를 바꾸세요. 빈 공간을 누르면 선택한 유형의 테이블이 추가됩니다." : "빈 테이블을 누르면 예상 이용 시간을 등록할 수 있어요."}
+          ${seatEditMode ? "수정 모드: 테이블을 끌어서 배치하고, 눌러서 선택한 뒤 유형·상태를 바꾸세요. 빈 공간을 누르면 선택한 유형의 테이블이 추가됩니다." : "빈 테이블을 누르면 오스카가 그 자리를 맡아줘요. 예상 이용 시간을 알려주세요."}
         </p>
       </div>
 
@@ -1239,7 +1239,7 @@ function openCheckInDialog(seat) {
   durationInput.value = 60;
   durationOutput.value = "60분";
   memoInput.value = "";
-  dialogTitle.textContent = `${seat.label} 이용 등록`;
+  dialogTitle.textContent = `${seat.label} 자리 맡기`;
   checkInDialog.showModal();
 }
 
@@ -1693,5 +1693,24 @@ document.querySelectorAll("dialog.dialog").forEach((dlg) => {
   dlg.addEventListener("click", (e) => {
     const r = dlg.getBoundingClientRect();
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dlg.close();
+  });
+});
+
+// 하단 탭바 (모바일 앱 패턴) — 기존 화면 이동/계정 버튼 재사용
+document.querySelectorAll(".tabbar-item").forEach((item) => {
+  item.addEventListener("click", () => {
+    document.querySelectorAll(".tabbar-item").forEach((el) => el.classList.toggle("is-active", el === item));
+    const tab = item.dataset.tab;
+    if (tab === "account") {
+      document.querySelector("#accountButton")?.click();
+      return;
+    }
+    const target =
+      tab === "stores"
+        ? document.querySelector(".store-list")
+        : tab === "seat"
+          ? document.querySelector(".seat-editor-panel") || document.querySelector(".detail-panel")
+          : document.querySelector(".search-panel");
+    target?.scrollIntoView({ behavior: "smooth", block: "start" });
   });
 });

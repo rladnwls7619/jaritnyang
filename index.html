@@ -7,36 +7,23 @@
       name="description"
       content="자릿냥 - 방문자가 직접 업데이트하는 매장 좌석 실시간 확인 플랫폼 MVP"
     />
-    <meta name="theme-color" content="#0e7a63" />
+    <meta name="theme-color" content="#0c4a3e" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="자릿냥" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icons/jaritnyang-cat-192.png" />
     <link rel="apple-touch-icon" href="./icons/jaritnyang-cat-192.png" />
-    <link rel="stylesheet" href="./styles.css?v=ui-3" />
+    <link rel="stylesheet" href="./styles.css?v=ui-4" />
     <title>자릿냥</title>
   </head>
   <body>
     <main class="app-shell">
       <section class="topbar" aria-label="앱 상단">
         <div class="brand-block">
-          <div class="cat-mark" aria-hidden="true">
-            <span class="cat-ear left"></span>
-            <span class="cat-ear right"></span>
-            <span class="cat-face">
-              <span class="cat-eye left"></span>
-              <span class="cat-eye right"></span>
-              <span class="cat-nose"></span>
-              <span class="cat-mouth"></span>
-              <span class="cat-whisker left"></span>
-              <span class="cat-whisker right"></span>
-            </span>
-            <span class="cat-paw-dot one"></span>
-            <span class="cat-paw-dot two"></span>
-          </div>
+          <img class="brand-avatar" src="./assets/oscar-face.jpg" alt="자릿냥 오스카" width="56" height="56" />
           <div>
-            <p class="eyebrow">방문자 참여형 좌석 현황</p>
+            <p class="eyebrow">오스카가 자리 맡아줄게요</p>
             <h1>자릿냥</h1>
           </div>
         </div>
@@ -53,6 +40,16 @@
       </section>
 
       <section class="search-panel" aria-label="매장 검색">
+        <div class="hero-row">
+          <div class="hero-copy">
+            <h2 class="hero-title">어디 앉을까요?<br />가기 전에 자리부터 확인해요</h2>
+            <p class="hero-sub">방문자가 직접 알려주는 실시간 좌석 현황, 오스카가 빈자리를 골라둘게요.</p>
+          </div>
+          <figure class="hero-oscar">
+            <img src="./assets/oscar.jpg" alt="자리를 맡아주는 고양이 오스카" width="720" height="720" />
+            <figcaption>이 자리, 제가 맡아둘게요</figcaption>
+          </figure>
+        </div>
         <label for="searchInput">매장명 또는 동네</label>
         <div class="search-row">
           <input
@@ -90,6 +87,14 @@
       </section>
     </main>
 
+
+    <nav class="tabbar" aria-label="하단 메뉴">
+      <button type="button" class="tabbar-item is-active" data-tab="explore"><span class="tabbar-icon" aria-hidden="true">⌂</span>탐색</button>
+      <button type="button" class="tabbar-item" data-tab="stores"><span class="tabbar-icon" aria-hidden="true">▦</span>매장</button>
+      <button type="button" class="tabbar-item" data-tab="seat"><span class="tabbar-icon" aria-hidden="true">◉</span>자리맵</button>
+      <button type="button" class="tabbar-item" data-tab="account"><span class="tabbar-icon" aria-hidden="true">○</span>내 계정</button>
+    </nav>
+
     <template id="seatTemplate">
       <button class="seat-card" type="button">
         <span class="seat-name"></span>
@@ -108,6 +113,11 @@
           <button type="button" class="icon-button dialog-close" value="cancel" aria-label="닫기">×</button>
         </div>
 
+        <div class="oscar-note">
+          <img src="./assets/oscar-face.jpg" alt="" width="44" height="44" />
+          <p><strong>오스카가 이 자리를 맡아둘게요.</strong><span>얼마나 앉아 있을지 알려주면, 다음 손님도 자리를 찾을 수 있어요.</span></p>
+        </div>
+
         <label for="durationInput">예상 이용 시간</label>
         <div class="duration-control">
           <input id="durationInput" type="range" min="15" max="180" step="15" value="60" />
@@ -124,7 +134,7 @@
 
         <menu class="dialog-actions">
           <button type="button" value="cancel" class="ghost-button dialog-close">취소</button>
-          <button id="submitCheckIn" value="default" class="primary-button">이용 시작</button>
+          <button id="submitCheckIn" value="default" class="primary-button">이 자리 맡기</button>
         </menu>
       </form>
     </dialog>
@@ -137,6 +147,11 @@
             <h2>자릿냥 시작하기</h2>
           </div>
           <button type="button" class="icon-button dialog-close" value="cancel" aria-label="닫기">×</button>
+        </div>
+
+        <div class="oscar-note">
+          <img src="./assets/oscar-face.jpg" alt="" width="44" height="44" />
+          <p><strong>오스카랑 자리 맡으러 가요.</strong><span>로그인하면 내 자리와 생선 포인트를 모아볼 수 있어요.</span></p>
         </div>
 
         <div class="provider-grid">
@@ -224,7 +239,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="./config.js?v=db-5"></script>
     <script src="./supabase-db.js?v=db-5"></script>
-    <script src="./app.js?v=ui-3"></script>
+    <script src="./app.js?v=ui-4"></script>
     <script src="./pwa.js?v=db-5"></script>
   </body>
 </html>
