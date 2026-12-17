@@ -14,7 +14,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icons/jaritnyang-cat-192.png" />
     <link rel="apple-touch-icon" href="./icons/jaritnyang-cat-192.png" />
-    <link rel="stylesheet" href="./styles.css?v=ui-8" />
+    <link rel="stylesheet" href="./styles.css?v=ui-9" />
     <title>자릿냥</title>
   </head>
   <body>
@@ -111,7 +111,10 @@
         <aside class="store-list" aria-label="매장 목록">
           <div class="section-heading">
             <h2>등록된 매장</h2>
-            <button id="resetDemoButton" class="ghost-button" type="button">내 기록 초기화</button>
+            <div class="section-heading-actions">
+              <button id="registerStoreButton" class="primary-button register-store-button" type="button">매장 등록</button>
+              <button id="resetDemoButton" class="ghost-button" type="button">내 기록 초기화</button>
+            </div>
           </div>
           <div id="storeList" class="store-list-items"></div>
         </aside>
@@ -208,6 +211,56 @@
         <menu class="dialog-actions">
           <button type="button" value="cancel" class="ghost-button dialog-close" formnovalidate>둘러보기</button>
           <button id="seatGuestLoginButton" type="button" class="primary-button">로그인하고 자리 맡기</button>
+        </menu>
+      </form>
+    </dialog>
+
+    <dialog id="storeRegistrationDialog" class="dialog store-registration-dialog">
+      <form id="storeRegistrationForm" class="store-registration-form">
+        <div class="dialog-head">
+          <div>
+            <p class="eyebrow">매장주 시작하기</p>
+            <h2>매장 등록</h2>
+          </div>
+          <button type="button" class="icon-button dialog-close" value="cancel" aria-label="닫기" formnovalidate>×</button>
+        </div>
+
+        <div class="oscar-note">
+          <img src="./assets/oscar-face.jpg" alt="" width="44" height="44" />
+          <p><strong>오스카가 매장 자리를 맡아둘게요.</strong><span>등록하면 바로 실제 테이블을 배치해 좌석 현황을 만들 수 있어요.</span></p>
+        </div>
+
+        <div id="storeRegistrationLoginNotice" class="store-registration-login-notice" hidden>
+          <p><strong>로그인하면 다른 사람에게도 매장이 보여요.</strong><span>지금 등록하면 이 기기에만 저장돼요. 서버에 저장하려면 먼저 로그인해주세요.</span></p>
+          <button id="storeRegistrationLoginButton" class="ghost-button" type="button">로그인</button>
+        </div>
+
+        <label for="storeNameInput">매장 이름</label>
+        <input id="storeNameInput" type="text" maxlength="60" placeholder="예: 카페 오스카" autocomplete="organization" required />
+
+        <label for="storeCategorySelect">카테고리</label>
+        <select id="storeCategorySelect" required>
+          <option value="cafe">카페</option>
+          <option value="food">음식점</option>
+          <option value="study">스터디</option>
+        </select>
+
+        <label for="storeAddressInput">주소</label>
+        <input id="storeAddressInput" type="text" maxlength="120" placeholder="예: 서울 강남구 테헤란로 123" autocomplete="street-address" required />
+
+        <div class="store-location-box">
+          <div>
+            <strong>매장 좌표</strong>
+            <p id="storeRegistrationLocationStatus" aria-live="polite">매장에 있을 때 현재 위치로 좌표를 잡으면 지도에 정확히 표시돼요.</p>
+          </div>
+          <button id="useCurrentLocationForStoreButton" class="ghost-button" type="button">현재 위치로 좌표 잡기</button>
+        </div>
+
+        <p id="storeRegistrationStatus" class="search-status" aria-live="polite"></p>
+
+        <menu class="dialog-actions">
+          <button type="button" value="cancel" class="ghost-button dialog-close" formnovalidate>취소</button>
+          <button id="submitStoreRegistration" type="submit" class="primary-button">등록하고 좌석 배치하기</button>
         </menu>
       </form>
     </dialog>
@@ -312,8 +365,8 @@
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="./config.js?v=db-5"></script>
-    <script src="./supabase-db.js?v=db-5"></script>
-    <script src="./app.js?v=ui-8"></script>
+    <script src="./supabase-db.js?v=db-6"></script>
+    <script src="./app.js?v=ui-9"></script>
     <script src="./pwa.js?v=db-5"></script>
   </body>
 </html>

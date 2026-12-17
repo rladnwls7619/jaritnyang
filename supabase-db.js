@@ -177,7 +177,7 @@
       lng: row.longitude,
       googleMapsUrl: createGoogleMapsSearchUrl(row.name, row.address, row.latitude, row.longitude),
       googleMapsEmbedUrl: createGoogleMapsEmbedUrl(row.name, row.address, row.latitude, row.longitude),
-      totalSeats: row.total_seats || seats.length,
+      totalSeats: seats.length,
       note: "자릿냥에 등록된 매장",
       seats,
       floorPlanImage: row.floor_plan_image_url || null,
@@ -209,6 +209,32 @@
       verifiedAt: activeSession && verifiedBySessionId.has(activeSession.id) ? Date.now() : null,
       remoteSessionId: activeSession?.id || null,
     };
+  }
+
+  async function createStore({ name, category, address, lat = null, lng = null, externalId = null }) {
+    if (!client) throw new Error("SUPABASE_NOT_CONFIGURED");
+    const user = await getCurrentUser();
+    if (!user) throw new Error("LOGIN_REQUIRED");
+
+    const { data, error } = await client
+      .from("stores")
+      .insert({
+        external_source: "manual",
+        external_place_id: externalId || null,
+        name,
+        category,
+        address,
+        road_address: address,
+        latitude: lat,
+        longitude: lng,
+        // stores.total_seats에는 0보다 커야 한다는 제약이 있다. 실제 좌석 수는 seats 행 기준으로 표시한다.
+        total_seats: 1,
+        is_active: true,
+      })
+      .select("*, seats(*), ad_campaigns(*)")
+      .single();
+    if (error) throw error;
+    return mapStore(data, [], [], user.id);
   }
 
   async function startSeatSession({ storeId, seatId, expectedEndAt, memo }) {
@@ -321,6 +347,7 @@
     updateProfile,
     loadAccountData,
     loadStores,
+    createStore,
     startSeatSession,
     endSeatSession,
     verifyVisit,

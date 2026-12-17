@@ -101,6 +101,8 @@ let selectedStoreId = state.selectedStoreId || state.stores[0]?.id || null;
 let pendingSeatId = null;
 let seatEditMode = false;
 let selectedSeatId = null;
+let pendingStoreLocation = null;
+let storeRegistrationInFlight = false;
 function seatTypeOf(seat) { return SEAT_TYPES[seat?.type] ? seat.type : "two"; }
 let isDatabaseConnected = false;
 let locationRequestInFlight = false;
@@ -155,6 +157,17 @@ const displayNameInput = document.querySelector("#displayNameInput");
 const emailInput = document.querySelector("#emailInput");
 const phoneInput = document.querySelector("#phoneInput");
 const visitCodeInput = document.querySelector("#visitCodeInput");
+const storeRegistrationDialog = document.querySelector("#storeRegistrationDialog");
+const storeRegistrationForm = document.querySelector("#storeRegistrationForm");
+const storeRegistrationLoginNotice = document.querySelector("#storeRegistrationLoginNotice");
+const storeRegistrationLoginButton = document.querySelector("#storeRegistrationLoginButton");
+const storeNameInput = document.querySelector("#storeNameInput");
+const storeCategorySelect = document.querySelector("#storeCategorySelect");
+const storeAddressInput = document.querySelector("#storeAddressInput");
+const useCurrentLocationForStoreButton = document.querySelector("#useCurrentLocationForStoreButton");
+const storeRegistrationLocationStatus = document.querySelector("#storeRegistrationLocationStatus");
+const storeRegistrationStatus = document.querySelector("#storeRegistrationStatus");
+const submitStoreRegistrationButton = document.querySelector("#submitStoreRegistration");
 
 try { render(); } catch(e){ console.error(e); }
 try { initializeDatabase(); } catch(e){ console.error(e); }
@@ -179,6 +192,15 @@ categoryFilter.addEventListener("change", () => {
 googleSearchButton.addEventListener("click", searchGooglePlaces);
 nearbyButton.addEventListener("click", findNearbyStores);
 locateButton?.addEventListener("click", findNearbyStores);
+document.addEventListener("click", (event) => {
+  if (event.target.closest?.(".register-store-button")) openStoreRegistrationDialog();
+});
+storeRegistrationLoginButton?.addEventListener("click", () => {
+  storeRegistrationDialog?.close();
+  authDialog.showModal();
+});
+useCurrentLocationForStoreButton?.addEventListener("click", captureStoreLocation);
+storeRegistrationForm?.addEventListener("submit", handleStoreRegistration);
 authButton.addEventListener("click", async () => {
   if (state.currentUser) {
     await signOutCurrentUser();
@@ -357,6 +379,13 @@ function isRealStore(store) {
   return Boolean(store && store.name && !FAKE_STORE_SOURCES.has(store.source));
 }
 
+function isPersistableStore(store) {
+  return Boolean(
+    isRealStore(store) &&
+      (store.registeredByMe || store.localOnly || (Array.isArray(store.seats) && store.seats.length > 0)),
+  );
+}
+
 function getSeatPosition(index, columns, rows) {
   const column = index % columns;
   const row = Math.floor(index / columns);
@@ -414,8 +443,7 @@ function loadState() {
       : null;
   // 저장된 매장은 실제 출처이면서 사용자가 직접 좌석을 등록한 경우만 복원한다.
   // (구글 검색 결과 자체는 매번 새로 받아오고, 지어낸 좌석은 저장하지 않는다.)
-  base.stores = (Array.isArray(parsed.stores) ? parsed.stores : [])
-    .filter((store) => isRealStore(store) && Array.isArray(store.seats) && store.seats.length > 0);
+  base.stores = (Array.isArray(parsed.stores) ? parsed.stores : []).filter(isPersistableStore);
   base.stores.forEach(ensureStoreShape);
   base.selectedStoreId = base.stores.some((store) => store.id === parsed.selectedStoreId)
     ? parsed.selectedStoreId
@@ -434,10 +462,10 @@ function loadState() {
 
 function saveState() {
   state.selectedStoreId = selectedStoreId;
-  // 좌석이 등록된 실제 매장만 저장한다. 검색 결과 목록은 저장하지 않는다.
+  // 직접 등록한 매장과 좌석이 등록된 실제 매장만 저장한다. 검색 결과 목록은 저장하지 않는다.
   const persistable = {
     ...state,
-    stores: state.stores.filter((store) => isRealStore(store) && store.seats.length > 0),
+    stores: state.stores.filter(isPersistableStore),
   };
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(persistable));
@@ -511,10 +539,13 @@ async function refreshStoresFromDatabase(options = {}) {
 
   // Supabase에 실제 등록된 매장을 우선 표시하고, 구글 검색 결과는 그 뒤에 붙인다.
   const dbExternalIds = new Set(dbStores.map((store) => store.externalId).filter(Boolean));
+  const localStores = state.stores.filter(
+    (store) => store.localOnly && !dbStores.some((dbStore) => dbStore.id === store.id),
+  );
   const googleStores = state.stores.filter(
     (store) => store.source === "google-places" && !(store.externalId && dbExternalIds.has(store.externalId)),
   );
-  state.stores = [...dbStores, ...googleStores];
+  state.stores = [...dbStores, ...localStores, ...googleStores];
   if (state.userLocation) sortStoresByDistance(state.userLocation);
   const selectedExists = state.stores.some((store) => store.id === selectedStoreId);
   selectedStoreId = selectedExists ? selectedStoreId : dbStores[0].id;
@@ -804,7 +835,7 @@ function updateNearbyMap(location, statusText) {
 
 // 목록에서 매장을 고르면 지도도 그 매장 위치로 맞춘다 (목록↔지도 연동).
 function focusNearbyMapOnStore(store) {
-  if (!nearbyMapFrame || !store?.lat || !store?.lng) return;
+  if (!nearbyMapFrame || !store) return;
   const embedUrl = createGoogleMapsEmbedUrl(store.name, store.address, store.lat, store.lng);
   nearbyMapFrame.src = embedUrl;
   nearbyMapFrame.dataset.embedUrl = embedUrl;
@@ -1058,6 +1089,206 @@ function mergeStores(stores) {
     const bRank = b.source === "google-places" ? 1 : 0;
     return aRank - bRank || (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity);
   });
+}
+
+
+// ── 매장 등록 ──
+// 로그인 상태면 Supabase stores 저장을 먼저 시도하고, 실패하거나 비로그인이면
+// 이 기기에 로컬 저장해 바로 좌석 배치까지 이어갈 수 있게 한다.
+function openStoreRegistrationDialog() {
+  if (!storeRegistrationDialog) return;
+  pendingStoreLocation = null;
+  if (storeRegistrationStatus) storeRegistrationStatus.textContent = "";
+  if (storeRegistrationLocationStatus) {
+    storeRegistrationLocationStatus.textContent =
+      "매장에 있을 때 현재 위치로 좌표를 잡으면 지도에 정확히 표시돼요. 좌표 없이 주소만으로도 등록할 수 있어요.";
+  }
+  if (storeCategorySelect && ["cafe", "food", "study"].includes(categoryFilter.value)) {
+    storeCategorySelect.value = categoryFilter.value;
+  }
+  updateStoreRegistrationLoginNotice();
+  try { storeRegistrationDialog.showModal(); } catch { storeRegistrationDialog.setAttribute("open", ""); }
+  window.setTimeout(() => storeNameInput?.focus(), 50);
+}
+
+function updateStoreRegistrationLoginNotice() {
+  if (!storeRegistrationLoginNotice) return;
+  storeRegistrationLoginNotice.hidden = Boolean(state.currentUser);
+}
+
+function captureStoreLocation() {
+  if (!navigator.geolocation) {
+    if (storeRegistrationLocationStatus) {
+      storeRegistrationLocationStatus.textContent = "이 브라우저에서는 위치 확인을 사용할 수 없어요. 주소만으로 등록해주세요.";
+    }
+    return;
+  }
+  if (useCurrentLocationForStoreButton) useCurrentLocationForStoreButton.disabled = true;
+  if (storeRegistrationLocationStatus) {
+    storeRegistrationLocationStatus.textContent = "현재 위치를 확인하는 중이에요. 위치 권한을 허용해주세요.";
+  }
+  navigator.geolocation.getCurrentPosition(
+    (position) => {
+      pendingStoreLocation = {
+        lat: position.coords.latitude,
+        lng: position.coords.longitude,
+      };
+      state.userLocation = pendingStoreLocation;
+      if (useCurrentLocationForStoreButton) useCurrentLocationForStoreButton.disabled = false;
+      if (storeRegistrationLocationStatus) {
+        storeRegistrationLocationStatus.textContent =
+          `좌표를 잡았어요 (${pendingStoreLocation.lat.toFixed(5)}, ${pendingStoreLocation.lng.toFixed(5)}). 등록하면 이 위치로 지도에 표시돼요.`;
+      }
+      updateNearbyMap(pendingStoreLocation, "등록할 매장의 현재 위치를 지도에 표시했어요.");
+      saveState();
+    },
+    (geoError) => {
+      if (useCurrentLocationForStoreButton) useCurrentLocationForStoreButton.disabled = false;
+      if (storeRegistrationLocationStatus) {
+        storeRegistrationLocationStatus.textContent =
+          geoError?.code === 1
+            ? "위치 권한이 꺼져 있어요. 사파리 주소창의 '가' 버튼 → 웹사이트 설정에서 위치를 허용하거나, 주소만으로 등록해주세요."
+            : "현재 위치를 확인하지 못했어요. 주소만으로 등록하거나 다시 시도해주세요.";
+      }
+    },
+    { enableHighAccuracy: true, maximumAge: 60000, timeout: 10000 },
+  );
+}
+
+function normalizeStoreIdentity(value) {
+  return String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+async function handleStoreRegistration(event) {
+  event.preventDefault();
+  if (storeRegistrationInFlight) return;
+
+  const name = storeNameInput?.value.trim() || "";
+  const category = storeCategorySelect?.value || "cafe";
+  const address = storeAddressInput?.value.trim() || "";
+  if (!name || !address) {
+    if (storeRegistrationStatus) storeRegistrationStatus.textContent = "매장 이름과 주소를 입력해주세요.";
+    (!name ? storeNameInput : storeAddressInput)?.focus();
+    return;
+  }
+
+  const existing = state.stores.find(
+    (store) =>
+      store.source !== "google-places" &&
+      normalizeStoreIdentity(store.name) === normalizeStoreIdentity(name) &&
+      normalizeStoreIdentity(store.address) === normalizeStoreIdentity(address),
+  );
+  const googleMatch = state.stores.find(
+    (store) =>
+      store.source === "google-places" &&
+      normalizeStoreIdentity(store.name) === normalizeStoreIdentity(name) &&
+      normalizeStoreIdentity(store.address) === normalizeStoreIdentity(address),
+  );
+  const lat = pendingStoreLocation?.lat ?? existing?.lat ?? googleMatch?.lat ?? null;
+  const lng = pendingStoreLocation?.lng ?? existing?.lng ?? googleMatch?.lng ?? null;
+
+  let store = existing || createStore(
+    `local-store-${Date.now()}`,
+    name,
+    category,
+    address,
+    "자릿냥에 등록된 매장",
+    lat,
+    lng,
+    "manual",
+  );
+  store.name = name;
+  store.category = category;
+  store.address = address;
+  store.roadAddress = address;
+  store.lat = lat;
+  store.lng = lng;
+  store.registeredByMe = true;
+  store.googleMapsUrl = createGoogleMapsSearchUrl(name, address, lat, lng);
+  store.googleMapsEmbedUrl = createGoogleMapsEmbedUrl(name, address, lat, lng);
+  ensureStoreShape(store);
+
+  let savedToServer = Boolean(existing && !existing.localOnly && existing.source !== "google-places");
+  let localReason = state.currentUser ? "server" : "login";
+
+  storeRegistrationInFlight = true;
+  if (submitStoreRegistrationButton) {
+    submitStoreRegistrationButton.disabled = true;
+    submitStoreRegistrationButton.textContent = "등록 중…";
+  }
+  if (storeRegistrationStatus) {
+    storeRegistrationStatus.textContent = state.currentUser
+      ? "매장을 서버에 저장하는 중이에요."
+      : "로그인하지 않아 이 기기에 먼저 저장할게요.";
+  }
+
+  try {
+    if (!savedToServer && state.currentUser && window.JaritnyangDB?.isConfigured() && window.JaritnyangDB.createStore) {
+      const savedStore = await window.JaritnyangDB.createStore({
+        name,
+        category,
+        address,
+        lat,
+        lng,
+        externalId: googleMatch?.externalId || null,
+      });
+      // 이미 배치한 좌석·사진·활동 기록은 서버 매장 정보에 이어 붙인다.
+      savedStore.seats = store.seats;
+      savedStore.floorPlanImage = store.floorPlanImage;
+      savedStore.activity = store.activity;
+      savedStore.registeredByMe = true;
+      savedStore.localOnly = false;
+      ensureStoreShape(savedStore);
+      store = savedStore;
+      savedToServer = true;
+    }
+  } catch (error) {
+    console.warn("매장 서버 저장 실패, 로컬 저장으로 이어갑니다.", error);
+    localReason = "server";
+  } finally {
+    storeRegistrationInFlight = false;
+    if (submitStoreRegistrationButton) {
+      submitStoreRegistrationButton.disabled = false;
+      submitStoreRegistrationButton.textContent = "등록하고 좌석 배치하기";
+    }
+  }
+
+  store.localOnly = !savedToServer;
+  store.activity = [
+    `${formatClock(Date.now())} ${name} 매장이 등록되었습니다. 실제 테이블을 추가해 좌석 배치를 완성해주세요.`,
+    ...(store.activity || []).filter((item) => !item.includes("매장이 등록되었습니다")),
+  ].slice(0, 5);
+  if (state.userLocation && store.lat && store.lng) {
+    store.distanceKm = calculateDistanceKm(state.userLocation.lat, state.userLocation.lng, store.lat, store.lng);
+  }
+
+  state.stores = state.stores.filter(
+    (item) => item !== existing && item !== googleMatch && item.id !== store.id,
+  );
+  state.stores.unshift(store);
+  selectedStoreId = store.id;
+  selectedSeatId = null;
+  seatEditMode = true;
+  searchInput.value = "";
+  categoryFilter.value = "all";
+
+  const message = savedToServer
+    ? `${name} 등록 완료! 이제 실제 테이블을 추가해 좌석 배치를 완성해주세요.`
+    : localReason === "login"
+      ? `${name} 매장을 이 기기에 저장했어요. 다른 사람에게도 보이려면 로그인 후 같은 이름·주소로 다시 등록해주세요.`
+      : `${name} 매장을 이 기기에 저장했어요. 서버 저장은 실패해서 아직 다른 사람에게는 보이지 않아요.`;
+  searchStatus.textContent = message;
+  saveState();
+  storeRegistrationDialog?.close();
+  storeRegistrationForm?.reset();
+  pendingStoreLocation = null;
+  render();
+  focusNearbyMapOnStore(store);
+  showToast(message);
+  window.setTimeout(() => {
+    document.querySelector(".seat-editor-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    document.querySelector("#addSeatButton")?.focus({ preventScroll: true });
+  }, 80);
 }
 
 
@@ -1404,7 +1635,7 @@ function renderStoreList() {
 
   if (!stores.length) {
     const hasAnyStore = state.stores.length > 0;
-    storeList.innerHTML = `<div class="empty-state oscar-empty"><img src="./assets/oscar.jpg" alt="" width="120" height="120" /><p><strong>${hasAnyStore ? "조건에 맞는 매장이 없어요." : "아직 등록된 매장이 없어요."}</strong><span>${hasAnyStore ? "검색어나 카테고리를 바꿔보세요." : "위 지도에서 현재 위치 주변 매장을 먼저 확인해보세요. 자릿냥에 등록된 매장과 실제 제보가 생기면 여기에 표시돼요."}</span></p></div>`;
+    storeList.innerHTML = `<div class="empty-state oscar-empty"><img src="./assets/oscar.jpg" alt="" width="120" height="120" /><p><strong>${hasAnyStore ? "조건에 맞는 매장이 없어요." : "아직 등록된 매장이 없어요."}</strong><span>${hasAnyStore ? "검색어나 카테고리를 바꿔보세요." : "매장주라면 첫 매장을 등록하고 실제 좌석 배치를 만들어보세요."}</span></p><button class="primary-button register-store-button empty-register-button" type="button">매장 등록</button></div>`;
     return;
   }
 
@@ -1424,7 +1655,7 @@ function renderStoreList() {
         <strong>${escapeHtml(store.name)}</strong>
         <span class="badge ${hasSeatData ? stats.badgeType : "unknown"}">${hasSeatData ? stats.label : "좌석 정보 없음"}</span>
       </div>
-      <p class="store-address">${escapeHtml(store.address)}</p>
+      <p class="store-address">${escapeHtml(store.address)}${store.localOnly ? " · 이 기기에만 저장됨" : ""}</p>
       ${hasSeatData ? `<div class="avail-bar" aria-hidden="true"><i style="width:${Math.round((stats.available / store.totalSeats) * 100)}%"></i></div>` : ""}
       <div class="meta-row">
         <span class="store-note">${hasSeatData ? `잔여 ${stats.available}석 / 전체 ${store.totalSeats}석` : "아직 좌석 현황이 등록되지 않았어요"}</span>
@@ -1449,7 +1680,8 @@ function renderStoreDetail() {
         <div class="empty-state oscar-empty detail-empty">
           <img src="./assets/oscar.jpg" alt="" width="140" height="140" />
           <p><strong>아직 보여줄 매장이 없어요.</strong>
-          <span>현재 위치 주변 매장은 위 지도에서 바로 확인할 수 있어요. 자릿냥에 등록된 매장이 생기면 좌석 현황과 함께 여기에 표시돼요.</span></p>
+          <span>현재 위치 주변 매장은 위 지도에서 바로 확인할 수 있어요. 매장주라면 매장을 등록하고 좌석 배치를 시작해보세요.</span></p>
+          <button class="primary-button register-store-button empty-register-button" type="button">매장 등록</button>
         </div>
       </div>`;
     return;
@@ -1531,6 +1763,7 @@ function renderStoreDetail() {
           <strong>${hasSeatData ? `${store.totalSeats}석` : "없음"}</strong>
         </div>
       </div>
+      ${store.localOnly ? '<p class="policy-note">이 매장은 아직 서버에 저장되지 않아 이 기기에서만 보여요. 로그인 후 매장 등록에서 같은 이름·주소로 다시 등록하면 서버 저장을 다시 시도해요.</p>' : ""}
       ${hasSeatData ? "" : '<p class="policy-note">이 매장은 아직 좌석 현황이 등록되지 않았어요. 매장주라면 아래 매장주 수정에서 실제 테이블을 추가할 수 있어요.</p>'}
 
       <div class="action-row">
