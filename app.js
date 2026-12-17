@@ -173,8 +173,8 @@ const emailInput = document.querySelector("#emailInput");
 const phoneInput = document.querySelector("#phoneInput");
 const visitCodeInput = document.querySelector("#visitCodeInput");
 
-render();
-initializeDatabase();
+try { render(); } catch(e){ console.error(e); }
+try { initializeDatabase(); } catch(e){ console.error(e); }
 setInterval(tickLiveTimers, TIMER_REFRESH_MS);
 
 searchInput.addEventListener("input", render);
