@@ -1247,3 +1247,42 @@ button:focus-visible { outline: 3px solid rgba(14,122,99,.35); outline-offset: 2
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+/* ===== ui-3: 지도 중심 + 실제 매장 좌석 배치 ===== */
+.map-hero { margin-top: 14px; }
+.google-map-shell { position: relative; height: clamp(340px, 46vw, 520px); border-radius: 18px; }
+.map-overlay { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; pointer-events: none; }
+.map-chip { background: rgba(255,255,255,.94); border: 1px solid var(--line); border-radius: 999px; padding: 8px 12px; font-size: 13px; font-weight: 800; box-shadow: 0 6px 18px rgba(0,0,0,.14); }
+.map-chip.good { color: var(--accent-strong); }
+.map-chip.soon { color: #865700; }
+.avail-bar { height: 8px; border-radius: 999px; background: #e7ece9; overflow: hidden; margin: 8px 0 4px; }
+.avail-bar i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+.seat-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; font-weight: 700; color: var(--muted); margin: 6px 0 10px; }
+.seat-legend .dot { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 5px; vertical-align: -1px; border: 2px solid; }
+.dot.available { background: var(--mint); border-color: var(--accent); }
+.dot.soon { background: #fff5d7; border-color: #d68a13; }
+.dot.occupied { background: var(--coral-soft); border-color: var(--danger); }
+.dot.mine { background: #eff6ff; border-color: var(--blue); }
+.seat-map { min-height: 460px; background: linear-gradient(180deg,#f4faf7,#fff 30%); }
+.floor-zones .zone { position: absolute; font-size: 12px; font-weight: 800; color: #7b8a83; letter-spacing: .04em; }
+.zone.window { top: 8px; left: 14px; right: 14px; text-align: center; border-bottom: 3px solid #bfe3d8; padding-bottom: 6px; }
+.zone.counter { top: 46%; right: 6px; transform: rotate(90deg); transform-origin: right center; }
+.zone.door { bottom: 8px; left: 14px; border-top: 3px dashed #cfd8d2; padding-top: 6px; }
+.zone.hall { bottom: 8px; right: 14px; }
+.seat-map.has-photo .floor-zones { display: none; }
+.seat-pin { width: 84px; min-height: 64px; border-radius: 14px; padding: 6px; touch-action: none; }
+.seat-pin.table-four, .seat-pin.table-group { width: 104px; min-height: 72px; }
+.seat-pin.table-bar, .seat-pin.table-solo { width: 62px; border-radius: 999px; }
+.seat-pin.table-window { border-radius: 10px 10px 18px 18px; }
+.seat-chairs { font-size: 7px; letter-spacing: 3px; opacity: .55; line-height: 1; }
+.seat-pin.selected { outline: 3px solid #111; outline-offset: 2px; }
+.seat-editor-toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.seat-editor-toolbar select, .seat-editor-toolbar button, .seat-editor-toolbar .upload-button { min-height: 44px; }
+@media (max-width: 860px) {
+  .google-map-shell { height: 320px; }
+  .seat-map { min-height: 420px; }
+  .seat-pin { width: 72px; min-height: 58px; }
+  .seat-pin.table-four, .seat-pin.table-group { width: 88px; }
+  .seat-pin.table-bar, .seat-pin.table-solo { width: 56px; }
+  .seat-editor-toolbar > * { flex: 1 1 42%; }
+}

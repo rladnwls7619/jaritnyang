@@ -24,6 +24,16 @@ const state = loadState();
 let selectedStoreId = state.selectedStoreId || state.stores[0].id;
 let pendingSeatId = null;
 let seatEditMode = false;
+let selectedSeatId = null;
+const SEAT_TYPES = {
+  two: { label: "2인석", capacity: 2 },
+  four: { label: "4인석", capacity: 4 },
+  window: { label: "창가석", capacity: 2 },
+  bar: { label: "바석", capacity: 1 },
+  group: { label: "단체석", capacity: 6 },
+  solo: { label: "1인석", capacity: 1 },
+};
+function seatTypeOf(seat) { return SEAT_TYPES[seat?.type] ? seat.type : "two"; }
 let isDatabaseConnected = false;
 let seatSessionChannel = null;
 
@@ -219,20 +229,29 @@ checkInForm.addEventListener("submit", (event) => {
 });
 
 function createSeats(count) {
-  const columns = Math.ceil(Math.sqrt(count));
-  const rows = Math.ceil(count / columns);
-  return Array.from({ length: count }, (_, index) => ({
-    id: `seat-${index + 1}`,
-    label: `${index + 1}번 좌석`,
-    x: getSeatPosition(index, columns, rows).x,
-    y: getSeatPosition(index, columns, rows).y,
-    status: "available",
-    startedAt: null,
-    expectedEndAt: null,
-    userToken: null,
-    memo: "",
-    verifiedAt: null,
-  }));
+  // 실제 매장처럼 창가석(상단) · 바석(우측 카운터) · 2/4인 테이블(중앙) 순으로 배치
+  const pattern = ["window", "two", "four", "two", "bar", "four", "two", "window", "group", "solo"];
+  return Array.from({ length: count }, (_, index) => {
+    const type = pattern[index % pattern.length];
+    const pos = getTablePosition(index, count, type);
+    return {
+      id: `seat-${index + 1}`,
+      label: `${SEAT_TYPES[type].label} ${index + 1}`,
+      type,
+      capacity: SEAT_TYPES[type].capacity,
+      x: pos.x, y: pos.y,
+      status: "available", startedAt: null, expectedEndAt: null,
+      userToken: null, memo: "", verifiedAt: null,
+    };
+  });
+}
+
+function getTablePosition(index, count, type) {
+  if (type === "window") return { x: 14 + (index % 4) * 18, y: 13 };
+  if (type === "bar" || type === "solo") return { x: 90, y: 30 + (index % 4) * 16 };
+  const cols = count > 14 ? 4 : 3;
+  const slot = index;
+  return { x: 16 + (slot % cols) * (56 / Math.max(1, cols - 1)), y: 38 + Math.floor(slot / cols) * 17 };
 }
 
 function createStore(id, name, category, address, totalSeats, note, lat = null, lng = null) {
@@ -903,6 +922,7 @@ function renderStoreList() {
         <span class="badge ${store.adCampaign?.active ? "ad" : stats.badgeType}">${store.adCampaign?.active ? "광고" : stats.label}</span>
       </div>
       <p class="store-address">${escapeHtml(store.address)}</p>
+      <div class="avail-bar" aria-hidden="true"><i style="width:${store.totalSeats ? Math.round((stats.available / store.totalSeats) * 100) : 0}%"></i></div>
       <div class="meta-row">
         <span class="store-note">잔여 ${stats.available}석 / 전체 ${store.totalSeats}석</span>
         <span class="store-note">${getStoreDistanceText(store)}</span>
@@ -937,6 +957,7 @@ function renderStoreDetail() {
         <span class="badge ${stats.badgeType}">${stats.label}</span>
       </div>
 
+      <div class="map-hero">
       <div class="map-panel">
         <div>
           <p class="eyebrow">Google Maps 기준 위치</p>
@@ -954,6 +975,12 @@ function renderStoreDetail() {
           referrerpolicy="no-referrer-when-downgrade"
           allowfullscreen
         ></iframe>
+        <div class="map-overlay">
+          <span class="map-chip good">빈자리 ${stats.available}석</span>
+          <span class="map-chip soon">곧 빔 ${stats.soon}석</span>
+          <span class="map-chip">전체 ${store.totalSeats}석</span>
+        </div>
+      </div>
       </div>
 
       <div class="business-panel">
@@ -1007,24 +1034,36 @@ function renderStoreDetail() {
 
       <h3>자리 발자국</h3>
       <div class="seat-editor-panel">
+        <div class="seat-legend" aria-label="좌석 상태 범례">
+          <span><i class="dot available"></i>빈자리</span>
+          <span><i class="dot soon"></i>곧 빔 (15분 내)</span>
+          <span><i class="dot occupied"></i>사용중</span>
+          <span><i class="dot mine"></i>내 자리</span>
+        </div>
         <div class="seat-editor-toolbar">
           <label class="upload-button" for="floorPlanInput">사진으로 좌석도</label>
           <input id="floorPlanInput" type="file" accept="image/*" capture="environment" hidden />
           <button id="toggleEditModeButton" class="ghost-button" type="button">
             ${seatEditMode ? "편집 종료" : "매장주 수정"}
           </button>
-          <button id="addSeatButton" class="ghost-button" type="button">좌석 추가</button>
-          <button id="removeSeatButton" class="ghost-button" type="button">마지막 좌석 삭제</button>
+          ${seatEditMode ? `
+          <select id="seatTypeSelect" aria-label="추가할 좌석 유형">
+            ${Object.entries(SEAT_TYPES).map(([k,v])=>`<option value="${k}">${v.label} (${v.capacity}인)</option>`).join("")}
+          </select>
+          <button id="addSeatButton" class="primary-button" type="button">테이블 추가</button>
+          <button id="applySeatTypeButton" class="ghost-button" type="button">선택 좌석 유형 변경</button>
+          <button id="toggleSelectedSeatButton" class="ghost-button" type="button">선택 좌석 상태 토글</button>
+          <button id="removeSeatButton" class="ghost-button" type="button">선택 좌석 삭제</button>` : ""}
         </div>
         <div
           id="seatMap"
           class="seat-map ${store.floorPlanImage ? "has-photo" : ""} ${seatEditMode ? "editing" : ""}"
           style="${store.floorPlanImage && /^data:image\//.test(store.floorPlanImage) ? `background-image: url('${store.floorPlanImage}')` : ""}"
         >
-          ${store.floorPlanImage ? "" : '<div class="seat-map-empty">매장 사진을 찍거나 올리면 그 위에 좌석 핀을 배치할 수 있어요.</div>'}
+          ${store.floorPlanImage ? "" : '<div class="floor-zones" aria-hidden="true"><span class="zone window">창가</span><span class="zone counter">카운터 · 바석</span><span class="zone door">입구</span><span class="zone hall">테이블석</span></div>'}
         </div>
         <p class="seat-map-help">
-          ${seatEditMode ? "수정 모드: 좌석 핀을 누르면 상태가 바뀌고, 빈 공간을 누르면 좌석이 추가됩니다." : "빈 좌석 핀을 누르면 예상 이용 시간을 등록할 수 있어요."}
+          ${seatEditMode ? "수정 모드: 테이블을 끌어서 배치하고, 눌러서 선택한 뒤 유형·상태를 바꾸세요. 빈 공간을 누르면 선택한 유형의 테이블이 추가됩니다." : "빈 테이블을 누르면 예상 이용 시간을 등록할 수 있어요."}
         </p>
       </div>
 
@@ -1041,31 +1080,47 @@ function renderStoreDetail() {
     const isMine = seat.userToken === "me";
     const timerInfo = getSeatTimerInfo(seat);
     card.type = "button";
-    card.className = `seat-pin ${seat.status === "available" ? "available" : "occupied"}`;
+    card.className = `seat-pin table-${seatTypeOf(seat)} ${seat.status === "available" ? "available" : "occupied"}`;
     card.dataset.storeId = store.id;
     card.dataset.seatId = seat.id;
     if (timerInfo.isSoon) card.classList.add("soon");
     if (isMine) card.classList.add("mine");
     if (seatEditMode) card.classList.add("editing");
+    if (seat.id === selectedSeatId) card.classList.add("selected");
     card.style.left = `${seat.x}%`;
     card.style.top = `${seat.y}%`;
     const label = document.createElement("span");
     label.className = "seat-pin-label";
-    label.textContent = seat.label.replace(" 좌석", "");
+    label.textContent = seat.label;
     const time = document.createElement("span");
     time.className = "seat-pin-time";
     time.textContent = timerInfo.label;
-    card.append(label, time);
+    const chairs = document.createElement("span");
+    chairs.className = "seat-chairs";
+    chairs.setAttribute("aria-hidden", "true");
+    chairs.textContent = "●".repeat(Math.min(6, seat.capacity || 2));
+    card.append(chairs, label, time);
     card.title = `${seat.label} · ${timerInfo.title}`;
     card.setAttribute(
       "aria-label",
       `${seat.label}, ${seat.status === "available" ? "빈 좌석, 눌러서 이용 등록" : `이용 중, ${timerInfo.title}`}${isMine ? ", 내 좌석" : ""}`,
     );
+    card.addEventListener("pointerdown", (event) => {
+      if (!seatEditMode) return;
+      const rect = seatMap.getBoundingClientRect();
+      const move = (ev) => {
+        seat.x = Math.max(5, Math.min(95, Math.round(((ev.clientX - rect.left) / rect.width) * 100)));
+        seat.y = Math.max(8, Math.min(92, Math.round(((ev.clientY - rect.top) / rect.height) * 100)));
+        card.style.left = `${seat.x}%`; card.style.top = `${seat.y}%`;
+      };
+      const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); saveState(); };
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+    });
     card.addEventListener("click", (event) => {
       event.stopPropagation();
       if (seatEditMode) {
-        toggleSeatStatus(store, seat);
-        saveState();
+        selectedSeatId = seat.id;
         render();
         return;
       }
@@ -1079,7 +1134,7 @@ function renderStoreDetail() {
   seatMap.addEventListener("click", (event) => {
     if (!seatEditMode || event.target !== seatMap) return;
     const rect = seatMap.getBoundingClientRect();
-    addSeatAt(store, ((event.clientX - rect.left) / rect.width) * 100, ((event.clientY - rect.top) / rect.height) * 100);
+    addSeatAt(store, ((event.clientX - rect.left) / rect.width) * 100, ((event.clientY - rect.top) / rect.height) * 100, document.querySelector("#seatTypeSelect")?.value || "two");
     saveState();
     render();
   });
@@ -1109,20 +1164,35 @@ function renderStoreDetail() {
     render();
   });
 
-  document.querySelector("#addSeatButton").addEventListener("click", () => {
-    addSeatAt(store, 50, 50);
+  document.querySelector("#addSeatButton")?.addEventListener("click", () => {
+    addSeatAt(store, 50, 55, document.querySelector("#seatTypeSelect")?.value || "two");
     saveState();
     render();
+  });
+  document.querySelector("#applySeatTypeButton")?.addEventListener("click", () => {
+    const seat = store.seats.find((item) => item.id === selectedSeatId);
+    if (!seat) { searchStatus.textContent = "먼저 테이블을 눌러 선택해주세요."; return; }
+    const type = document.querySelector("#seatTypeSelect")?.value || "two";
+    seat.type = type; seat.capacity = SEAT_TYPES[type].capacity;
+    seat.label = `${SEAT_TYPES[type].label} ${store.seats.indexOf(seat) + 1}`;
+    saveState(); render();
+  });
+  document.querySelector("#toggleSelectedSeatButton")?.addEventListener("click", () => {
+    const seat = store.seats.find((item) => item.id === selectedSeatId);
+    if (!seat) { searchStatus.textContent = "먼저 테이블을 눌러 선택해주세요."; return; }
+    toggleSeatStatus(store, seat);
+    saveState(); render();
   });
 
   document.querySelector("#removeSeatButton").addEventListener("click", () => {
     if (store.seats.length <= 1) return;
-    const lastSeat = store.seats[store.seats.length - 1];
+    const lastSeat = store.seats.find((item) => item.id === selectedSeatId) || store.seats[store.seats.length - 1];
     if (lastSeat.userToken === "me") {
       searchStatus.textContent = "내가 이용 중인 좌석은 삭제할 수 없어요. 먼저 자리를 비워주세요.";
       return;
     }
-    store.seats.pop();
+    store.seats = store.seats.filter((item) => item.id !== lastSeat.id);
+    if (selectedSeatId === lastSeat.id) selectedSeatId = null;
     store.totalSeats = store.seats.length;
     store.activity = [
       `${formatClock(Date.now())} 매장주가 좌석 수를 ${store.totalSeats}석으로 수정했습니다.`,
@@ -1311,6 +1381,8 @@ function ensureStoreShape(store) {
   store.googleMapsEmbedUrl ||= createGoogleMapsEmbedUrl(store.name, store.address, store.lat, store.lng);
   ensureAdCampaign(store);
   store.seats.forEach((seat, index) => {
+    seat.type = seatTypeOf(seat);
+    seat.capacity = SEAT_TYPES[seat.type].capacity;
     if (!Number.isFinite(seat.x) || !Number.isFinite(seat.y)) {
       const columns = Math.ceil(Math.sqrt(store.seats.length));
       const rows = Math.ceil(store.seats.length / columns);
@@ -1409,11 +1481,13 @@ function formatSeatCountdown(ms) {
   return formatRemainingTime(ms);
 }
 
-function addSeatAt(store, x, y) {
+function addSeatAt(store, x, y, type = "two") {
   const index = store.seats.length + 1;
   store.seats.push({
     id: `seat-${Date.now()}-${index}`,
-    label: `${index}번 좌석`,
+    label: `${SEAT_TYPES[type]?.label || "2인석"} ${index}`,
+    type: SEAT_TYPES[type] ? type : "two",
+    capacity: SEAT_TYPES[type]?.capacity || 2,
     x: Math.max(5, Math.min(95, Math.round(x))),
     y: Math.max(8, Math.min(92, Math.round(y))),
     status: "available",
@@ -1425,7 +1499,7 @@ function addSeatAt(store, x, y) {
   });
   store.totalSeats = store.seats.length;
   store.activity = [
-    `${formatClock(Date.now())} 매장주가 ${index}번 좌석을 추가했습니다.`,
+    `${formatClock(Date.now())} 매장주가 ${SEAT_TYPES[type]?.label || "좌석"}을 추가했습니다.`,
     ...store.activity.filter((item) => !item.includes("아직 등록된")),
   ].slice(0, 5);
 }
