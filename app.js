@@ -120,6 +120,14 @@ authForm.addEventListener("submit", async (event) => {
     searchStatus.textContent = "이메일이나 전화번호 중 하나를 입력해주세요.";
     return;
   }
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    searchStatus.textContent = "이메일 형식을 확인해주세요.";
+    return;
+  }
+  if (!email && phone.replace(/\D/g, "").length < 10) {
+    searchStatus.textContent = "전화번호를 숫자 10자리 이상으로 입력해주세요.";
+    return;
+  }
   if (window.JaritnyangDB?.isConfigured()) {
     try {
       await window.JaritnyangDB.signInWithOtp({ email, phone });
@@ -173,9 +181,15 @@ checkInForm.addEventListener("submit", (event) => {
   const store = getSelectedStore();
   const seat = store.seats.find((item) => item.id === pendingSeatId);
   if (!seat) return;
+  if (seat.status === "occupied" && seat.userToken !== "me") {
+    searchStatus.textContent = "방금 다른 분이 먼저 등록한 좌석이에요. 다른 좌석을 골라주세요.";
+    checkInDialog.close();
+    render();
+    return;
+  }
 
   const now = Date.now();
-  const durationMinutes = Number(durationInput.value);
+  const durationMinutes = Math.min(180, Math.max(15, Number(durationInput.value) || 60));
   const expectedEndAt = now + durationMinutes * 60 * 1000;
 
   if (state.activeSeat) {
@@ -262,7 +276,7 @@ function getSeatPosition(index, columns, rows) {
 
 function getInitialState() {
   const now = Date.now();
-  const stores = structuredClone(seedStores);
+  const stores = cloneData(seedStores);
   seedOccupancy(stores, now);
   return {
     points: 0,
@@ -305,11 +319,25 @@ function loadState() {
 
   try {
     const parsed = JSON.parse(saved);
-    if (!Array.isArray(parsed.stores)) return getInitialState();
+    if (!Array.isArray(parsed.stores) || !parsed.stores.length) return getInitialState();
     parsed.currentUser ||= null;
-    parsed.billingEvents ||= [];
-    parsed.lastPointEarnedAt ||= null;
+    parsed.billingEvents = Array.isArray(parsed.billingEvents) ? parsed.billingEvents : [];
+    parsed.lastPointEarnedAt = Number.isFinite(parsed.lastPointEarnedAt) ? parsed.lastPointEarnedAt : null;
+    parsed.points = Number.isFinite(parsed.points) ? Math.max(0, parsed.points) : 0;
+    parsed.activeSeat ||= null;
+    parsed.stores = parsed.stores.filter((store) => store && Array.isArray(store.seats) && store.seats.length);
+    if (!parsed.stores.length) return getInitialState();
     parsed.stores.forEach(ensureStoreShape);
+    if (
+      parsed.activeSeat &&
+      !parsed.stores.some(
+        (store) =>
+          store.id === parsed.activeSeat.storeId &&
+          store.seats.some((seat) => seat.id === parsed.activeSeat.seatId && seat.userToken === "me"),
+      )
+    ) {
+      parsed.activeSeat = null;
+    }
     return parsed;
   } catch {
     return getInitialState();
@@ -318,7 +346,20 @@ function loadState() {
 
 function saveState() {
   state.selectedStoreId = selectedStoreId;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch (error) {
+    // 좌석도 사진(data URL)이 용량을 초과하면 사진만 빼고 다시 저장한다.
+    console.warn("상태 저장 실패, 좌석도 사진 없이 재시도합니다.", error);
+    try {
+      const slim = cloneData(state);
+      slim.stores.forEach((store) => { store.floorPlanImage = null; });
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(slim));
+      searchStatus.textContent = "사진이 커서 좌석도 사진은 저장하지 못했어요. 다른 정보는 저장됐습니다.";
+    } catch (retryError) {
+      console.warn(retryError);
+    }
+  }
 }
 
 async function initializeDatabase() {
@@ -452,7 +493,7 @@ function renderAccountDialog(data) {
     </div>
     <div class="account-metric">
       <span>계정</span>
-      <strong>${user.contact || "연결됨"}</strong>
+      <strong>${escapeHtml(user.contact || "연결됨")}</strong>
     </div>
     <div class="account-metric">
       <span>포인트</span>
@@ -487,7 +528,7 @@ function renderAccountItems(items = [], formatter, emptyText) {
   if (!items.length) return `<p class="empty-state">${emptyText}</p>`;
   return items
     .slice(0, 8)
-    .map((item) => `<div class="account-list-item">${formatter(item)}</div>`)
+    .map((item) => `<div class="account-list-item">${escapeHtml(formatter(item))}</div>`)
     .join("");
 }
 
@@ -812,7 +853,7 @@ function updateLeaveButtonTimer() {
   if (!button) return;
 
   const cooldown = getPointCooldown();
-  button.disabled = cooldown.remainingMs > 0;
+  button.disabled = false;
   button.textContent =
     cooldown.remainingMs > 0
       ? `자리 비우기 (${formatRemainingTime(cooldown.remainingMs)})`
@@ -858,10 +899,10 @@ function renderStoreList() {
     button.className = `store-button ${store.id === selectedStoreId ? "active" : ""}`;
     button.innerHTML = `
       <div class="store-name-row">
-        <strong>${store.name}</strong>
+        <strong>${escapeHtml(store.name)}</strong>
         <span class="badge ${store.adCampaign?.active ? "ad" : stats.badgeType}">${store.adCampaign?.active ? "광고" : stats.label}</span>
       </div>
-      <p class="store-address">${store.address}</p>
+      <p class="store-address">${escapeHtml(store.address)}</p>
       <div class="meta-row">
         <span class="store-note">잔여 ${stats.available}석 / 전체 ${store.totalSeats}석</span>
         <span class="store-note">${getStoreDistanceText(store)}</span>
@@ -889,9 +930,9 @@ function renderStoreDetail() {
       <div class="detail-header">
         <div class="detail-title">
           <p class="eyebrow">${getCategoryLabel(store.category)}</p>
-          <h2>${store.name}</h2>
-          <p class="store-address">${store.address}</p>
-          <p class="store-note">${store.note}</p>
+          <h2>${escapeHtml(store.name)}</h2>
+          <p class="store-address">${escapeHtml(store.address)}</p>
+          <p class="store-note">${escapeHtml(store.note)}</p>
         </div>
         <span class="badge ${stats.badgeType}">${stats.label}</span>
       </div>
@@ -899,16 +940,16 @@ function renderStoreDetail() {
       <div class="map-panel">
         <div>
           <p class="eyebrow">Google Maps 기준 위치</p>
-          <strong>${store.roadAddress || store.address}</strong>
+          <strong>${escapeHtml(store.roadAddress || store.address)}</strong>
           <span>${store.lat && store.lng ? `${store.lat.toFixed(5)}, ${store.lng.toFixed(5)}` : "좌표 준비 중"}</span>
         </div>
-        <a class="map-link" href="${store.googleMapsUrl}" target="_blank" rel="noopener">구글맵 열기</a>
+        <a class="map-link" href="${escapeHtml(store.googleMapsUrl)}" target="_blank" rel="noopener">구글맵 열기</a>
       </div>
 
       <div class="google-map-shell">
         <iframe
-          title="${store.name} Google Maps"
-          src="${store.googleMapsEmbedUrl}"
+          title="${escapeHtml(store.name)} Google Maps"
+          src="${escapeHtml(store.googleMapsEmbedUrl)}"
           loading="lazy"
           referrerpolicy="no-referrer-when-downgrade"
           allowfullscreen
@@ -948,7 +989,7 @@ function renderStoreDetail() {
       <div class="action-row">
         ${
           state.activeSeat?.storeId === store.id
-            ? `<button id="leaveSeatButton" class="danger-button" type="button" ${cooldown.remainingMs > 0 ? "disabled" : ""}>${leaveButtonLabel}</button>`
+            ? `<button id="leaveSeatButton" class="danger-button" type="button">${leaveButtonLabel}</button>`
             : ""
         }
         ${
@@ -978,7 +1019,7 @@ function renderStoreDetail() {
         <div
           id="seatMap"
           class="seat-map ${store.floorPlanImage ? "has-photo" : ""} ${seatEditMode ? "editing" : ""}"
-          style="${store.floorPlanImage ? `background-image: url('${store.floorPlanImage}')` : ""}"
+          style="${store.floorPlanImage && /^data:image\//.test(store.floorPlanImage) ? `background-image: url('${store.floorPlanImage}')` : ""}"
         >
           ${store.floorPlanImage ? "" : '<div class="seat-map-empty">매장 사진을 찍거나 올리면 그 위에 좌석 핀을 배치할 수 있어요.</div>'}
         </div>
@@ -989,7 +1030,7 @@ function renderStoreDetail() {
 
       <h3>최근 냥보</h3>
       <ul class="activity-list">
-        ${store.activity.map((item) => `<li>${item}</li>`).join("")}
+        ${store.activity.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}
       </ul>
     </div>
   `;
@@ -1016,6 +1057,10 @@ function renderStoreDetail() {
     time.textContent = timerInfo.label;
     card.append(label, time);
     card.title = `${seat.label} · ${timerInfo.title}`;
+    card.setAttribute(
+      "aria-label",
+      `${seat.label}, ${seat.status === "available" ? "빈 좌석, 눌러서 이용 등록" : `이용 중, ${timerInfo.title}`}${isMine ? ", 내 좌석" : ""}`,
+    );
     card.addEventListener("click", (event) => {
       event.stopPropagation();
       if (seatEditMode) {
@@ -1042,6 +1087,10 @@ function renderStoreDetail() {
   document.querySelector("#floorPlanInput").addEventListener("change", (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
+    if (!file.type.startsWith("image/") || file.size > 4 * 1024 * 1024) {
+      searchStatus.textContent = "좌석도 사진은 4MB 이하 이미지만 올릴 수 있어요.";
+      return;
+    }
     const reader = new FileReader();
     reader.addEventListener("load", () => {
       store.floorPlanImage = reader.result;
@@ -1068,6 +1117,11 @@ function renderStoreDetail() {
 
   document.querySelector("#removeSeatButton").addEventListener("click", () => {
     if (store.seats.length <= 1) return;
+    const lastSeat = store.seats[store.seats.length - 1];
+    if (lastSeat.userToken === "me") {
+      searchStatus.textContent = "내가 이용 중인 좌석은 삭제할 수 없어요. 먼저 자리를 비워주세요.";
+      return;
+    }
     store.seats.pop();
     store.totalSeats = store.seats.length;
     store.activity = [
@@ -1079,11 +1133,7 @@ function renderStoreDetail() {
   });
 
   document.querySelector("#leaveSeatButton")?.addEventListener("click", () => {
-    const cooldown = getPointCooldown();
-    if (cooldown.remainingMs > 0) {
-      searchStatus.textContent = `자리 비우기는 ${formatRemainingTime(cooldown.remainingMs)} 후 다시 사용할 수 있어요.`;
-      return;
-    }
+    // 쿨다운은 포인트 적립만 막는다. 자리 비우기 자체는 언제든 가능해야 한다.
     releaseCurrentSeat(true);
     saveState();
     render();
@@ -1177,7 +1227,7 @@ function verifyCurrentVisit() {
   }
 
   const code = visitCodeInput.value.trim().toUpperCase();
-  if (code !== "NYANG" && code.length < 4) {
+  if (code !== "NYANG") {
     searchStatus.textContent = "방문 인증 코드를 확인해주세요. 데모 코드는 NYANG입니다.";
     return;
   }
@@ -1235,7 +1285,7 @@ function expireSeats() {
   let changed = false;
   state.stores.forEach((store) => {
     store.seats.forEach((seat) => {
-      if (seat.status === "occupied" && seat.expectedEndAt <= now) {
+      if (seat.status === "occupied" && Number.isFinite(seat.expectedEndAt) && seat.expectedEndAt <= now) {
         if (seat.userToken === "me") state.activeSeat = null;
         seat.status = "available";
         seat.startedAt = null;
@@ -1253,6 +1303,8 @@ function expireSeats() {
 }
 
 function ensureStoreShape(store) {
+  store.activity = Array.isArray(store.activity) ? store.activity : [];
+  store.totalSeats = store.seats.length;
   store.roadAddress ||= store.address;
   store.floorPlanImage ||= null;
   store.googleMapsUrl ||= createGoogleMapsSearchUrl(store.name, store.address, store.lat, store.lng);
@@ -1295,7 +1347,7 @@ function getStoreStats(store) {
     if (seat.status !== "occupied") return false;
     return seat.expectedEndAt - Date.now() <= 15 * 60 * 1000;
   }).length;
-  const reliability = Math.max(72, Math.round(96 - occupied * 1.4 + soon * 1.8));
+  const reliability = Math.min(99, Math.max(72, Math.round(96 - occupied * 1.4 + soon * 1.8)));
   let badgeType = "good";
   let label = "여유";
   if (available <= 2 && soon > 0) {
@@ -1369,6 +1421,7 @@ function addSeatAt(store, x, y) {
     expectedEndAt: null,
     userToken: null,
     memo: "",
+    verifiedAt: null,
   });
   store.totalSeats = store.seats.length;
   store.activity = [
@@ -1386,11 +1439,14 @@ function toggleSeatStatus(store, seat) {
     seat.userToken = "owner";
     seat.memo = "매장주 수정";
   } else {
+    if (seat.userToken === "me") state.activeSeat = null;
     seat.status = "available";
     seat.startedAt = null;
     seat.expectedEndAt = null;
     seat.userToken = null;
     seat.memo = "";
+    seat.verifiedAt = null;
+    seat.remoteSessionId = null;
   }
   store.activity = [
     `${formatClock(now)} 매장주가 ${seat.label} 상태를 수정했습니다.`,
@@ -1454,6 +1510,21 @@ function inferCategory(text) {
 
 function stripHtml(value) {
   return String(value || "").replace(/<[^>]+>/g, "");
+}
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function cloneData(value) {
+  return typeof structuredClone === "function"
+    ? structuredClone(value)
+    : JSON.parse(JSON.stringify(value));
 }
 
 function hashText(value) {

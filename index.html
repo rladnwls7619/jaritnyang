@@ -2,19 +2,19 @@
 <html lang="ko">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta
       name="description"
       content="자릿냥 - 방문자가 직접 업데이트하는 매장 좌석 실시간 확인 플랫폼 MVP"
     />
-    <meta name="theme-color" content="#2f7d6d" />
+    <meta name="theme-color" content="#0e7a63" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="자릿냥" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icons/jaritnyang-cat-192.png" />
     <link rel="apple-touch-icon" href="./icons/jaritnyang-cat-192.png" />
-    <link rel="stylesheet" href="./styles.css?v=logo-1" />
+    <link rel="stylesheet" href="./styles.css?v=ui-2" />
     <title>자릿냥</title>
   </head>
   <body>
@@ -148,10 +148,10 @@
         <input id="displayNameInput" type="text" maxlength="16" placeholder="예: 자리냥이" />
 
         <label for="emailInput">이메일</label>
-        <input id="emailInput" type="email" placeholder="me@example.com" />
+        <input id="emailInput" type="email" autocomplete="email" inputmode="email" placeholder="me@example.com" />
 
         <label for="phoneInput">전화번호</label>
-        <input id="phoneInput" type="tel" placeholder="01012345678" />
+        <input id="phoneInput" type="tel" autocomplete="tel" inputmode="tel" placeholder="01012345678" />
 
         <menu class="dialog-actions">
           <button value="cancel" class="ghost-button">취소</button>
@@ -224,7 +224,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="./config.js?v=db-5"></script>
     <script src="./supabase-db.js?v=db-5"></script>
-    <script src="./app.js?v=db-5"></script>
+    <script src="./app.js?v=ui-2"></script>
     <script src="./pwa.js?v=db-5"></script>
   </body>
 </html>
