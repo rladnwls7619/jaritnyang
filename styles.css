@@ -1511,3 +1511,6 @@ h3 { font-size: 17px; font-weight: 850; letter-spacing: -.025em; margin: 26px 0 
   .tabbar-icon { font-size: 19px; line-height: 1.1; }
   .tabbar-item.is-active { background: var(--mint); color: var(--accent-deep); }
 }
+
+/* 비로그인 좌석 정보 안내: 설명 문구는 전체 너비로 */
+#seatGuestInfo .search-status { grid-column: 1 / -1; margin: 2px 0 0; }

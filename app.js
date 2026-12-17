@@ -1,3 +1,53 @@
+// ── 다이얼로그 닫기: 다른 코드 오류와 무관하게 가장 먼저 등록한다 ──
+// (사파리에서 가입 화면이 안 닫히던 문제 대응: 핸들러가 파일 맨 끝에 있어
+//  앞쪽 render() 등에서 오류가 나면 등록 자체가 안 될 수 있었다.)
+(function registerDialogCloseHandlers() {
+  // 구형 사파리 등 showModal/close가 없는 환경 폴백
+  if (typeof HTMLDialogElement !== "undefined") {
+    if (!HTMLDialogElement.prototype.showModal) {
+      HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
+    }
+    if (!HTMLDialogElement.prototype.close) {
+      HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
+    }
+  }
+  function closeDialog(dlg) {
+    if (!dlg) return;
+    try {
+      if (dlg.open && typeof dlg.close === "function") dlg.close();
+      else dlg.removeAttribute("open");
+    } catch {
+      dlg.removeAttribute("open");
+    }
+  }
+  // 위임 방식이라 나중에 생긴 버튼에도 동작하고, 폼 검증(formnovalidate)과 무관하게 닫힌다.
+  document.addEventListener("click", (event) => {
+    const loginButton = event.target.closest?.("#seatGuestLoginButton");
+    if (loginButton) {
+      event.preventDefault();
+      closeDialog(loginButton.closest("dialog"));
+      const auth = document.querySelector("#authDialog");
+      try { auth?.showModal(); } catch { auth?.setAttribute("open", ""); }
+      return;
+    }
+    const btn = event.target.closest?.(".dialog-close");
+    if (!btn) return;
+    event.preventDefault();
+    closeDialog(btn.closest("dialog"));
+  }, true);
+  document.querySelectorAll("dialog.dialog").forEach((dlg) => {
+    // ESC 등 취소 이벤트를 막지 않는다 (preventDefault 하지 않음 = 기본 닫힘 허용)
+    dlg.addEventListener("cancel", () => { dlg.returnValue = "cancel"; });
+    // 다이얼로그 바깥(백드롭) 클릭 시 닫기
+    dlg.addEventListener("click", (event) => {
+      const r = dlg.getBoundingClientRect();
+      if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) {
+        closeDialog(dlg);
+      }
+    });
+  });
+})();
+
 const SEAT_TYPES = {
   two: { label: "2인석", capacity: 2 },
   four: { label: "4인석", capacity: 4 },
@@ -62,6 +112,9 @@ const accountNameInput = document.querySelector("#accountNameInput");
 const saveAccountButton = document.querySelector("#saveAccountButton");
 const accountLogoutButton = document.querySelector("#accountLogoutButton");
 const visitDialog = document.querySelector("#visitDialog");
+const seatGuestDialog = document.querySelector("#seatGuestDialog");
+const seatGuestTitle = document.querySelector("#seatGuestTitle");
+const seatGuestInfo = document.querySelector("#seatGuestInfo");
 const visitForm = document.querySelector("#visitForm");
 const dialogTitle = document.querySelector("#dialogTitle");
 const durationInput = document.querySelector("#durationInput");
@@ -671,6 +724,40 @@ function signInDemoUser(method, name, contact) {
   render();
 }
 
+
+// Places API 호출: 실패 사유(키 없음/서버 없음/결과 없음)를 구분해 안내할 수 있게 코드로 던진다.
+async function fetchPlacesItems(url) {
+  let response;
+  try {
+    response = await fetch(url);
+  } catch {
+    throw new Error("PLACES_NETWORK_ERROR");
+  }
+  let data = null;
+  try { data = await response.json(); } catch { /* JSON이 아니면 아래 상태 코드로 처리 */ }
+  if (!response.ok) {
+    throw new Error(data?.code || (response.status === 404 ? "PLACES_API_NOT_FOUND" : `PLACES_HTTP_${response.status}`));
+  }
+  return Array.isArray(data?.items) ? data.items : [];
+}
+
+function getPlacesFallbackMessage(error, context) {
+  const code = error?.message || "";
+  const tail = context === "nearby"
+    ? "대신 데모 매장을 현재 위치와 가까운 순서로 보여드려요."
+    : "대신 현재 데모 매장 목록을 그대로 보여드려요.";
+  if (code === "GOOGLE_MAPS_API_KEY_MISSING") {
+    return `실제 가게 검색은 아직 연결 전이에요. 서버(Vercel 환경변수)에 GOOGLE_MAPS_API_KEY를 설정하면 켜집니다. ${tail}`;
+  }
+  if (code === "EMPTY_NEARBY") {
+    return `반경 1.2km 안에서 찾은 가게가 없어요. ${tail}`;
+  }
+  if (code === "PLACES_API_NOT_FOUND") {
+    return `가게 검색 서버(/api)를 찾지 못했어요. 배포에 api 함수가 포함됐는지 확인해주세요. ${tail}`;
+  }
+  return `가게 검색에 연결하지 못했어요. 잠시 후 다시 시도해주세요. ${tail}`;
+}
+
 async function searchGooglePlaces() {
   const query = buildGoogleQuery();
   if (!query) {
@@ -682,13 +769,10 @@ async function searchGooglePlaces() {
   searchStatus.textContent = `"${query}" 기준으로 Google Places를 확인하는 중입니다.`;
 
   try {
-    const response = await fetch(
+    const items = await fetchPlacesItems(
       `${GOOGLE_PLACES_SEARCH_ENDPOINT}?query=${encodeURIComponent(query)}&display=5`,
     );
-    if (!response.ok) throw new Error("GOOGLE_SEARCH_UNAVAILABLE");
-
-    const data = await response.json();
-    const stores = (data.items || []).map(normalizeGoogleStore);
+    const stores = items.map(normalizeGoogleStore);
     if (!stores.length) {
       searchStatus.textContent = "구글 검색 결과가 없어서 현재 데모 매장을 유지합니다.";
       return;
@@ -700,9 +784,8 @@ async function searchGooglePlaces() {
     searchStatus.textContent =
       `Google Places 결과 ${stores.length}곳을 불러오고, 좌석 현황은 자릿냥 데이터로 연결했습니다.`;
     render();
-  } catch {
-    searchStatus.textContent =
-      "현재는 데모 모드입니다. GOOGLE_MAPS_API_KEY를 넣고 server.js로 실행하면 실제 구글 장소 검색이 연결됩니다.";
+  } catch (error) {
+    searchStatus.textContent = getPlacesFallbackMessage(error, "search");
   } finally {
     googleSearchButton.disabled = false;
   }
@@ -728,13 +811,10 @@ async function findNearbyStores() {
 
       try {
         const category = categoryFilter.value;
-        const response = await fetch(
+        const items = await fetchPlacesItems(
           `${GOOGLE_PLACES_NEARBY_ENDPOINT}?lat=${location.lat}&lng=${location.lng}&category=${category}&display=8`,
         );
-        if (!response.ok) throw new Error("GOOGLE_NEARBY_UNAVAILABLE");
-
-        const data = await response.json();
-        const stores = (data.items || []).map(normalizeGoogleStore);
+        const stores = items.map(normalizeGoogleStore);
         if (!stores.length) throw new Error("EMPTY_NEARBY");
         stores.forEach((store) => {
           store.distanceKm =
@@ -748,19 +828,23 @@ async function findNearbyStores() {
         selectedStoreId = stores[0].id;
         searchStatus.textContent =
           `내 위치 주변 Google Places 결과 ${stores.length}곳을 불러왔습니다.`;
-      } catch {
+      } catch (error) {
         sortStoresByDistance(location);
         selectedStoreId = state.stores[0].id;
-        searchStatus.textContent =
-          "Google Places 키가 없어 데모 매장을 현재 위치와 가까운 순서로 정렬했습니다.";
+        searchStatus.textContent = getPlacesFallbackMessage(error, "nearby");
       } finally {
         saveState();
         render();
         nearbyButton.disabled = false;
       }
     },
-    () => {
-      searchStatus.textContent = "위치 권한이 필요합니다. 브라우저에서 위치 허용을 선택해주세요.";
+    (geoError) => {
+      searchStatus.textContent =
+        geoError?.code === 1
+          ? "위치 권한이 꺼져 있어요. 사파리 주소창의 '가' 버튼 → 웹사이트 설정에서 위치를 허용한 뒤 다시 눌러주세요."
+          : geoError?.code === 3
+            ? "위치를 확인하는 데 시간이 오래 걸려요. 잠시 후 다시 시도해주세요."
+            : "현재 위치를 확인하지 못했어요. 데모 매장 목록에서 동네를 검색해보세요.";
       nearbyButton.disabled = false;
     },
     {
@@ -1231,8 +1315,23 @@ function renderStoreDetail() {
 
 function openCheckInDialog(seat) {
   if (!state.currentUser) {
-    searchStatus.textContent = "좌석 이용과 포인트 적립은 로그인 후 사용할 수 있어요.";
-    authDialog.showModal();
+    // 비로그인이면 가입 화면부터 띄우지 않고, 좌석 정보를 먼저 보여준 뒤 로그인 선택지를 준다.
+    pendingSeatId = seat.id;
+    const store = getSelectedStore();
+    const type = SEAT_TYPES[seatTypeOf(seat)];
+    const timerInfo = getSeatTimerInfo(seat);
+    searchStatus.textContent = `${seat.label} 정보를 확인했어요. 자리 맡기와 포인트 적립은 로그인 후 사용할 수 있어요.`;
+    if (seatGuestDialog && seatGuestTitle && seatGuestInfo) {
+      seatGuestTitle.textContent = `${seat.label} 자리 정보`;
+      seatGuestInfo.innerHTML = `
+        <div class="account-metric"><span>매장</span><strong>${escapeHtml(store?.name || "")}</strong></div>
+        <div class="account-metric"><span>좌석</span><strong>${escapeHtml(type.label)} · ${seat.capacity || type.capacity}인</strong></div>
+        <div class="account-metric"><span>상태</span><strong>${escapeHtml(timerInfo.title)}</strong></div>
+        <p class="search-status">둘러보기는 로그인 없이 가능해요. 이 자리를 맡아두고 포인트까지 받으려면 로그인해주세요.</p>`;
+      try { seatGuestDialog.showModal(); } catch { seatGuestDialog.setAttribute("open", ""); }
+    } else {
+      authDialog.showModal();
+    }
     return;
   }
   pendingSeatId = seat.id;
@@ -1683,18 +1782,6 @@ function getSessionStatusLabel(status) {
     reported: "신고됨",
   }[status] || status || "기록";
 }
-
-// 다이얼로그 닫기 버튼 (취소/×) — 폼 검증에 막히지 않게 직접 닫는다
-document.querySelectorAll(".dialog-close").forEach((btn) => {
-  btn.addEventListener("click", () => btn.closest("dialog")?.close());
-});
-// 다이얼로그 바깥 클릭 시 닫기
-document.querySelectorAll("dialog.dialog").forEach((dlg) => {
-  dlg.addEventListener("click", (e) => {
-    const r = dlg.getBoundingClientRect();
-    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dlg.close();
-  });
-});
 
 // 하단 탭바 (모바일 앱 패턴) — 기존 화면 이동/계정 버튼 재사용
 document.querySelectorAll(".tabbar-item").forEach((item) => {

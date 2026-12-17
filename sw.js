@@ -1,12 +1,12 @@
-const CACHE_NAME = "jaritnyang-pwa-v11";
+const CACHE_NAME = "jaritnyang-pwa-v12";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./offline.html",
-  "./styles.css?v=ui-4",
+  "./styles.css?v=ui-5",
   "./config.js?v=db-5",
   "./supabase-db.js?v=db-5",
-  "./app.js?v=ui-4",
+  "./app.js?v=ui-5",
   "./manifest.webmanifest",
   "./assets/oscar.jpg",
   "./assets/oscar-face.jpg",
@@ -39,6 +39,9 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
 
   if (request.method !== "GET") return;
+
+  // API 응답은 캐시하지 않는다 (오류 응답이 캐시되면 고쳐도 계속 실패로 보인다)
+  if (url.pathname.startsWith("/api/")) return;
 
   if (url.origin !== self.location.origin) {
     event.respondWith(fetch(request).catch(() => caches.match("./offline.html")));

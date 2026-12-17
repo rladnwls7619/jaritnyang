@@ -14,7 +14,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icons/jaritnyang-cat-192.png" />
     <link rel="apple-touch-icon" href="./icons/jaritnyang-cat-192.png" />
-    <link rel="stylesheet" href="./styles.css?v=ui-4" />
+    <link rel="stylesheet" href="./styles.css?v=ui-5" />
     <title>자릿냥</title>
   </head>
   <body>
@@ -110,7 +110,7 @@
             <p class="eyebrow">좌석 이용 등록</p>
             <h2 id="dialogTitle">좌석 선택</h2>
           </div>
-          <button type="button" class="icon-button dialog-close" value="cancel" aria-label="닫기">×</button>
+          <button type="button" class="icon-button dialog-close" value="cancel" aria-label="닫기" formnovalidate>×</button>
         </div>
 
         <div class="oscar-note">
@@ -133,8 +133,33 @@
         />
 
         <menu class="dialog-actions">
-          <button type="button" value="cancel" class="ghost-button dialog-close">취소</button>
+          <button type="button" value="cancel" class="ghost-button dialog-close" formnovalidate>취소</button>
           <button id="submitCheckIn" value="default" class="primary-button">이 자리 맡기</button>
+        </menu>
+      </form>
+    </dialog>
+
+
+    <dialog id="seatGuestDialog" class="dialog">
+      <form method="dialog" id="seatGuestForm">
+        <div class="dialog-head">
+          <div>
+            <p class="eyebrow">좌석 정보</p>
+            <h2 id="seatGuestTitle">좌석 선택</h2>
+          </div>
+          <button type="button" class="icon-button dialog-close" value="cancel" aria-label="닫기" formnovalidate>×</button>
+        </div>
+
+        <div class="oscar-note">
+          <img src="./assets/oscar-face.jpg" alt="" width="44" height="44" />
+          <p><strong>오스카가 자리부터 보여줄게요.</strong><span>맡아두려면 로그인이 필요하지만, 둘러보기는 그냥 닫으면 돼요.</span></p>
+        </div>
+
+        <section id="seatGuestInfo" class="account-summary"></section>
+
+        <menu class="dialog-actions">
+          <button type="button" value="cancel" class="ghost-button dialog-close" formnovalidate>둘러보기</button>
+          <button id="seatGuestLoginButton" type="button" class="primary-button">로그인하고 자리 맡기</button>
         </menu>
       </form>
     </dialog>
@@ -146,7 +171,7 @@
             <p class="eyebrow">회원가입 / 로그인</p>
             <h2>자릿냥 시작하기</h2>
           </div>
-          <button type="button" class="icon-button dialog-close" value="cancel" aria-label="닫기">×</button>
+          <button type="button" class="icon-button dialog-close" value="cancel" aria-label="닫기" formnovalidate>×</button>
         </div>
 
         <div class="oscar-note">
@@ -169,7 +194,7 @@
         <input id="phoneInput" type="tel" autocomplete="tel" inputmode="tel" placeholder="01012345678" />
 
         <menu class="dialog-actions">
-          <button type="button" value="cancel" class="ghost-button dialog-close">취소</button>
+          <button type="button" value="cancel" class="ghost-button dialog-close" formnovalidate>취소</button>
           <button id="submitAuth" value="default" class="primary-button">이메일로 시작</button>
         </menu>
       </form>
@@ -182,7 +207,7 @@
             <p class="eyebrow">내 계정</p>
             <h2>자릿냥 회원 정보</h2>
           </div>
-          <button type="button" class="icon-button dialog-close" value="cancel" aria-label="닫기">×</button>
+          <button type="button" class="icon-button dialog-close" value="cancel" aria-label="닫기" formnovalidate>×</button>
         </div>
 
         <section id="accountSummary" class="account-summary"></section>
@@ -209,7 +234,7 @@
         </section>
 
         <menu class="dialog-actions">
-          <button type="button" value="cancel" class="ghost-button dialog-close">닫기</button>
+          <button type="button" value="cancel" class="ghost-button dialog-close" formnovalidate>닫기</button>
           <button id="accountLogoutButton" class="danger-button" type="button">로그아웃</button>
         </menu>
       </form>
@@ -222,7 +247,7 @@
             <p class="eyebrow">방문 인증</p>
             <h2>실제 방문 확인</h2>
           </div>
-          <button type="button" class="icon-button dialog-close" value="cancel" aria-label="닫기">×</button>
+          <button type="button" class="icon-button dialog-close" value="cancel" aria-label="닫기" formnovalidate>×</button>
         </div>
 
         <label for="visitCodeInput">매장 QR / 영수증 코드</label>
@@ -230,7 +255,7 @@
         <p class="search-status">실제 서비스에서는 테이블 QR, NFC, 영수증 코드 중 하나로 확인합니다.</p>
 
         <menu class="dialog-actions">
-          <button type="button" value="cancel" class="ghost-button dialog-close">취소</button>
+          <button type="button" value="cancel" class="ghost-button dialog-close" formnovalidate>취소</button>
           <button id="submitVisit" value="default" class="primary-button">방문 인증</button>
         </menu>
       </form>
@@ -239,7 +264,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="./config.js?v=db-5"></script>
     <script src="./supabase-db.js?v=db-5"></script>
-    <script src="./app.js?v=ui-4"></script>
+    <script src="./app.js?v=ui-5"></script>
     <script src="./pwa.js?v=db-5"></script>
   </body>
 </html>
