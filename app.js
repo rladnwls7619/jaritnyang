@@ -48,6 +48,25 @@
   });
 })();
 
+// 하단 탭바 (모바일 앱 패턴) — 기존 화면 이동/계정 버튼 재사용
+document.querySelectorAll(".tabbar-item").forEach((item) => {
+  item.addEventListener("click", () => {
+    document.querySelectorAll(".tabbar-item").forEach((el) => el.classList.toggle("is-active", el === item));
+    const tab = item.dataset.tab;
+    if (tab === "account") {
+      document.querySelector("#accountButton")?.click();
+      return;
+    }
+    const target =
+      tab === "stores"
+        ? document.querySelector("#storeList")?.closest("section") || document.querySelector("#storeList")
+        : tab === "seat"
+          ? document.querySelector(".detail-panel")
+          : document.querySelector(".search-panel");
+    target?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+});
+
 const SEAT_TYPES = {
   two: { label: "2인석", capacity: 2 },
   four: { label: "4인석", capacity: 4 },
@@ -1782,22 +1801,3 @@ function getSessionStatusLabel(status) {
     reported: "신고됨",
   }[status] || status || "기록";
 }
-
-// 하단 탭바 (모바일 앱 패턴) — 기존 화면 이동/계정 버튼 재사용
-document.querySelectorAll(".tabbar-item").forEach((item) => {
-  item.addEventListener("click", () => {
-    document.querySelectorAll(".tabbar-item").forEach((el) => el.classList.toggle("is-active", el === item));
-    const tab = item.dataset.tab;
-    if (tab === "account") {
-      document.querySelector("#accountButton")?.click();
-      return;
-    }
-    const target =
-      tab === "stores"
-        ? document.querySelector(".store-list")
-        : tab === "seat"
-          ? document.querySelector(".seat-editor-panel") || document.querySelector(".detail-panel")
-          : document.querySelector(".search-panel");
-    target?.scrollIntoView({ behavior: "smooth", block: "start" });
-  });
-});
