@@ -1710,3 +1710,54 @@ h3 { font-size: 17px; font-weight: 850; letter-spacing: -.025em; margin: 26px 0 
   .store-registration-login-notice .ghost-button,
   .store-location-box .ghost-button { width: 100%; }
 }
+
+/* ── 하단 배너 광고 ── */
+.ad-banner {
+  margin-top: 18px;
+  padding: 14px 18px 18px;
+  border: 1px solid rgba(231,228,218,.9);
+  border-radius: 28px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  text-align: center;
+  overflow: hidden;
+}
+.ad-banner[hidden] { display: none; }
+.ad-banner-label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: .08em;
+}
+/* 광고가 채워지기 전에도 높이를 예약해 레이아웃이 튀지 않게 한다.
+   미게재(unfilled)면 app.js가 영역 자체를 숨겨 빈 공간이 남지 않는다. */
+.ad-banner .adsbygoogle {
+  display: block;
+  width: 100%;
+  max-width: 728px;
+  min-height: 90px;
+  margin: 0 auto;
+}
+.ad-banner .adsbygoogle[data-ad-status="unfilled"] { display: none; }
+
+/* ── 광고 설정 (내 계정) ── */
+.ad-settings-section select { width: 100%; margin-top: 6px; }
+.ad-settings-status {
+  margin: 10px 0 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 750;
+  line-height: 1.55;
+}
+.ad-settings-note {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+@media (max-width: 860px) {
+  .ad-banner { padding: 12px 12px 14px; border-radius: 26px; }
+  .ad-banner .adsbygoogle { min-height: 60px; }
+}

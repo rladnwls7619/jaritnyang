@@ -89,6 +89,19 @@ const GRADES = [
   { name: "골목대장냥", minPoints: 200, minReports: 15 },
   { name: "자릿냥 마스터", minPoints: 500, minReports: 40 },
 ];
+// ── 광고 (애드센스 하단 배너) ──
+// 기본값: 골목대장냥(GRADES index 2) 이상이면 광고를 숨긴다.
+// 기준 등급은 내 계정 > 광고 설정에서 바꿀 수 있고, 이 기기(localStorage)에만 저장된다.
+const ADSENSE_CLIENT_ID = "ca-pub-4403933447678778";
+// AdSense에서 디스플레이 광고 단위를 만들면 그 슬롯 ID를 여기에 넣는다.
+// 비어 있으면 클라이언트 ID만으로 요청한다 (자동 광고/디스플레이 기본 동작, 단위별 리포트 분리 안 됨).
+const ADSENSE_AD_SLOT = "";
+const AD_SETTINGS_KEY = "jaritnyang.adSettings.v1";
+const DEFAULT_AD_HIDE_GRADE_INDEX = 2; // 골목대장냥
+const AD_NEVER_HIDE_GRADE_INDEX = GRADES.length; // 이 값이면 어떤 등급도 숨기지 않음
+let adSettings = loadAdSettings();
+let adInitialized = false; // adsbygoogle push는 한 번만
+let adUnfilled = false; // 심사 전·미게재면 빈 영역을 접어 레이아웃을 깨지 않는다
 const REPORT_POINT_DAILY_CAP = 30; // 제보 포인트 하루 한도 (어뷰징 방지)
 const REPORT_DEDUPE_MS = 30 * 60 * 1000; // 같은 좌석 같은 제보는 30분 내 중복 반영 안 함
 const ACCURACY_CHECK_MS = 15 * 60 * 1000; // 제보 15분 뒤 상태와 비교해 신뢰 점수 반영
@@ -116,6 +129,10 @@ const streakBadge = document.querySelector("#streakBadge");
 const rankingTitle = document.querySelector("#rankingTitle");
 const rankingList = document.querySelector("#rankingList");
 const rankingMyRank = document.querySelector("#rankingMyRank");
+const adBanner = document.querySelector("#adBanner");
+const bottomAdSlot = document.querySelector("#bottomAdSlot");
+const adHideGradeSelect = document.querySelector("#adHideGradeSelect");
+const adSettingsStatus = document.querySelector("#adSettingsStatus");
 const toast = document.querySelector("#toast");
 let toastTimer = null;
 const userStatus = document.querySelector("#userStatus");
@@ -211,6 +228,19 @@ authButton.addEventListener("click", async () => {
 
 accountButton.addEventListener("click", () => {
   void openAccountDialog();
+});
+
+adHideGradeSelect?.addEventListener("change", () => {
+  const value = Number.parseInt(adHideGradeSelect.value, 10);
+  adSettings.hideFromGradeIndex = normalizeAdHideGradeIndex(value);
+  saveAdSettings();
+  renderAdBanner();
+  const threshold = adSettings.hideFromGradeIndex;
+  showToast(
+    threshold >= AD_NEVER_HIDE_GRADE_INDEX
+      ? "광고 설정을 저장했어요 · 모든 등급에 광고가 표시돼요"
+      : `광고 설정을 저장했어요 · ${GRADES[threshold].name} 이상은 광고가 숨겨져요`,
+  );
 });
 
 saveAccountButton.addEventListener("click", () => {
@@ -593,6 +623,7 @@ async function openAccountDialog() {
   }
 
   accountNameInput.value = state.currentUser.name || "";
+  syncAdSettingsControl();
   renderAccountDialog(getLocalAccountData());
   accountDialog.showModal();
 
@@ -1478,6 +1509,7 @@ function recordReport({ type, label, store, seat, status, points = 0, bonusPoint
     parts.push(after.index > before.index ? `등급 상승! ${after.name}` : formatGradeProgress(after));
     showToast(parts.join(" · "));
   }
+  renderAdBanner();
   return { counted: countReport, awarded: totalAwarded, gradeUp: after.index > before.index };
 }
 
@@ -1530,6 +1562,109 @@ function getRankingEntries() {
   return [];
 }
 
+// ── 광고 표시/숨김 로직 ──
+function normalizeAdHideGradeIndex(value) {
+  return Number.isInteger(value) && value >= 0 && value <= AD_NEVER_HIDE_GRADE_INDEX
+    ? value
+    : DEFAULT_AD_HIDE_GRADE_INDEX;
+}
+
+function loadAdSettings() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(AD_SETTINGS_KEY) || "null");
+    return { hideFromGradeIndex: normalizeAdHideGradeIndex(parsed?.hideFromGradeIndex) };
+  } catch {
+    return { hideFromGradeIndex: DEFAULT_AD_HIDE_GRADE_INDEX };
+  }
+}
+
+function saveAdSettings() {
+  try {
+    localStorage.setItem(AD_SETTINGS_KEY, JSON.stringify(adSettings));
+  } catch (error) {
+    console.warn("광고 설정 저장 실패", error);
+  }
+}
+
+function shouldShowAds(grade = getGradeInfo()) {
+  return grade.index < adSettings.hideFromGradeIndex;
+}
+
+function syncAdSettingsControl() {
+  if (adHideGradeSelect) adHideGradeSelect.value = String(adSettings.hideFromGradeIndex);
+  if (!adSettingsStatus) return;
+  const grade = getGradeInfo();
+  const threshold = adSettings.hideFromGradeIndex;
+  const basis =
+    threshold >= AD_NEVER_HIDE_GRADE_INDEX
+      ? "숨기지 않음"
+      : `${GRADES[threshold].name} 이상 숨김`;
+  adSettingsStatus.textContent =
+    `현재 등급 ${grade.name} · 지금은 광고가 ${shouldShowAds(grade) ? "표시돼요" : "숨겨져요"} (기준: ${basis})`;
+}
+
+function renderAdBanner() {
+  syncAdSettingsControl();
+  if (!adBanner) return;
+  const show = shouldShowAds();
+  // 등급 기준 이상이면 영역 자체를 숨긴다. 미게재(unfilled)여도 빈 공간을 남기지 않는다.
+  adBanner.hidden = !show || adUnfilled;
+  if (show && !adUnfilled) initializeAdSenseBanner();
+}
+
+function initializeAdSenseBanner() {
+  if (adInitialized || !bottomAdSlot) return;
+  adInitialized = true;
+
+  if (ADSENSE_AD_SLOT) bottomAdSlot.dataset.adSlot = ADSENSE_AD_SLOT;
+
+  // 심사 전이거나 광고가 채워지지 않으면(unfilled) 영역을 접고,
+  // 나중에 채워지면(filled) 다시 보여준다.
+  if (typeof MutationObserver !== "undefined") {
+    new MutationObserver(() => {
+      const status = bottomAdSlot.dataset.adStatus;
+      if (status === "unfilled") {
+        adUnfilled = true;
+        if (adBanner) adBanner.hidden = true;
+      } else if (status === "filled") {
+        adUnfilled = false;
+        renderAdBanner();
+      }
+    }).observe(bottomAdSlot, { attributes: true, attributeFilter: ["data-ad-status"] });
+  }
+
+  if (!document.querySelector('script[data-jaritnyang-adsense="true"]')) {
+    const script = document.createElement("script");
+    script.async = true;
+    script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT_ID}`;
+    script.crossOrigin = "anonymous";
+    script.dataset.jaritnyangAdsense = "true";
+    script.addEventListener("error", () => {
+      adUnfilled = true;
+      if (adBanner) adBanner.hidden = true;
+    });
+    document.head.appendChild(script);
+  }
+
+  try {
+    (window.adsbygoogle = window.adsbygoogle || []).push({});
+  } catch (error) {
+    console.warn("애드센스 초기화 실패", error);
+    adUnfilled = true;
+    if (adBanner) adBanner.hidden = true;
+    return;
+  }
+
+  // 일정 시간 안에 광고가 안 채워지면(심사 전 등) 빈 영역을 접는다.
+  window.setTimeout(() => {
+    if (bottomAdSlot.dataset.adStatus === "filled") return;
+    if (!bottomAdSlot.querySelector("iframe")) {
+      adUnfilled = true;
+      if (adBanner) adBanner.hidden = true;
+    }
+  }, 6000);
+}
+
 function renderGamificationHeader() {
   const info = getGradeInfo();
   const streak = getStreakInfo();
@@ -1563,6 +1698,7 @@ function render() {
   state.stores.forEach(ensureStoreShape);
   pointBalance.textContent = `${state.points}P`;
   renderGamificationHeader();
+  renderAdBanner();
   renderRanking();
   renderUserPanel();
   renderStoreList();

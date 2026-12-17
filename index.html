@@ -14,7 +14,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icons/jaritnyang-cat-192.png" />
     <link rel="apple-touch-icon" href="./icons/jaritnyang-cat-192.png" />
-    <link rel="stylesheet" href="./styles.css?v=ui-9" />
+    <link rel="stylesheet" href="./styles.css?v=ui-10" />
     <title>자릿냥</title>
   </head>
   <body>
@@ -134,6 +134,19 @@
         </div>
         <p class="ranking-note">실제 이용자 랭킹 데이터가 쌓이면 여기에 표시돼요. 없는 순위를 만들어 보여주지 않아요.</p>
         <div id="rankingList" class="ranking-list"></div>
+      </section>
+
+      <!-- 하단 배너 광고: 등급 기준 이상이면 app.js가 숨기고, 심사 전 미게재(unfilled)면 영역을 접는다 -->
+      <section id="adBanner" class="ad-banner" aria-label="광고" hidden>
+        <span class="ad-banner-label">광고</span>
+        <ins
+          id="bottomAdSlot"
+          class="adsbygoogle"
+          style="display:block"
+          data-ad-client="ca-pub-4403933447678778"
+          data-ad-format="auto"
+          data-full-width-responsive="true"
+        ></ins>
       </section>
     </main>
 
@@ -314,6 +327,20 @@
         <section id="accountSummary" class="account-summary"></section>
         <p class="gamification-note">등급 기준은 자리냥 50P·제보 3회, 골목대장냥 200P·제보 15회, 자릿냥 마스터 500P·제보 40회예요. 신뢰 점수는 제보 15분 뒤 좌석 상태와 비교한 단순 모델이며, 자연스러운 자리 이동은 일치로 봐요.</p>
 
+        <section class="account-section ad-settings-section">
+          <h3>광고 설정</h3>
+          <label for="adHideGradeSelect">광고 숨김 기준 등급</label>
+          <select id="adHideGradeSelect">
+            <option value="0">새끼냥 이상 (모든 등급 숨김)</option>
+            <option value="1">자리냥 이상 숨김</option>
+            <option value="2" selected>골목대장냥 이상 숨김 (기본)</option>
+            <option value="3">자릿냥 마스터만 숨김</option>
+            <option value="4">숨기지 않음 (모든 등급 표시)</option>
+          </select>
+          <p id="adSettingsStatus" class="ad-settings-status" aria-live="polite"></p>
+          <p class="ad-settings-note">이 기기에만 저장되는 로컬 설정이에요. 기준 등급 이상이 되면 하단 배너 광고가 나오지 않아요.</p>
+        </section>
+
         <label for="accountNameInput">닉네임</label>
         <div class="inline-form-row">
           <input id="accountNameInput" type="text" maxlength="16" placeholder="닉네임" />
@@ -366,7 +393,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="./config.js?v=db-5"></script>
     <script src="./supabase-db.js?v=db-6"></script>
-    <script src="./app.js?v=ui-9"></script>
+    <script src="./app.js?v=ui-10"></script>
     <script src="./pwa.js?v=db-5"></script>
   </body>
 </html>
