@@ -1683,3 +1683,15 @@ function getSessionStatusLabel(status) {
     reported: "신고됨",
   }[status] || status || "기록";
 }
+
+// 다이얼로그 닫기 버튼 (취소/×) — 폼 검증에 막히지 않게 직접 닫는다
+document.querySelectorAll(".dialog-close").forEach((btn) => {
+  btn.addEventListener("click", () => btn.closest("dialog")?.close());
+});
+// 다이얼로그 바깥 클릭 시 닫기
+document.querySelectorAll("dialog.dialog").forEach((dlg) => {
+  dlg.addEventListener("click", (e) => {
+    const r = dlg.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dlg.close();
+  });
+});

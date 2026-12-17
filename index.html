@@ -105,7 +105,7 @@
             <p class="eyebrow">좌석 이용 등록</p>
             <h2 id="dialogTitle">좌석 선택</h2>
           </div>
-          <button class="icon-button" value="cancel" aria-label="닫기">×</button>
+          <button type="button" class="icon-button dialog-close" value="cancel" aria-label="닫기">×</button>
         </div>
 
         <label for="durationInput">예상 이용 시간</label>
@@ -123,7 +123,7 @@
         />
 
         <menu class="dialog-actions">
-          <button value="cancel" class="ghost-button">취소</button>
+          <button type="button" value="cancel" class="ghost-button dialog-close">취소</button>
           <button id="submitCheckIn" value="default" class="primary-button">이용 시작</button>
         </menu>
       </form>
@@ -136,7 +136,7 @@
             <p class="eyebrow">회원가입 / 로그인</p>
             <h2>자릿냥 시작하기</h2>
           </div>
-          <button class="icon-button" value="cancel" aria-label="닫기">×</button>
+          <button type="button" class="icon-button dialog-close" value="cancel" aria-label="닫기">×</button>
         </div>
 
         <div class="provider-grid">
@@ -154,7 +154,7 @@
         <input id="phoneInput" type="tel" autocomplete="tel" inputmode="tel" placeholder="01012345678" />
 
         <menu class="dialog-actions">
-          <button value="cancel" class="ghost-button">취소</button>
+          <button type="button" value="cancel" class="ghost-button dialog-close">취소</button>
           <button id="submitAuth" value="default" class="primary-button">이메일로 시작</button>
         </menu>
       </form>
@@ -167,7 +167,7 @@
             <p class="eyebrow">내 계정</p>
             <h2>자릿냥 회원 정보</h2>
           </div>
-          <button class="icon-button" value="cancel" aria-label="닫기">×</button>
+          <button type="button" class="icon-button dialog-close" value="cancel" aria-label="닫기">×</button>
         </div>
 
         <section id="accountSummary" class="account-summary"></section>
@@ -194,7 +194,7 @@
         </section>
 
         <menu class="dialog-actions">
-          <button value="cancel" class="ghost-button">닫기</button>
+          <button type="button" value="cancel" class="ghost-button dialog-close">닫기</button>
           <button id="accountLogoutButton" class="danger-button" type="button">로그아웃</button>
         </menu>
       </form>
@@ -207,7 +207,7 @@
             <p class="eyebrow">방문 인증</p>
             <h2>실제 방문 확인</h2>
           </div>
-          <button class="icon-button" value="cancel" aria-label="닫기">×</button>
+          <button type="button" class="icon-button dialog-close" value="cancel" aria-label="닫기">×</button>
         </div>
 
         <label for="visitCodeInput">매장 QR / 영수증 코드</label>
@@ -215,7 +215,7 @@
         <p class="search-status">실제 서비스에서는 테이블 QR, NFC, 영수증 코드 중 하나로 확인합니다.</p>
 
         <menu class="dialog-actions">
-          <button value="cancel" class="ghost-button">취소</button>
+          <button type="button" value="cancel" class="ghost-button dialog-close">취소</button>
           <button id="submitVisit" value="default" class="primary-button">방문 인증</button>
         </menu>
       </form>
