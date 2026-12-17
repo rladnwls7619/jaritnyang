@@ -1,0 +1,280 @@
+/* 자릿냥 안내 페이지(소개·약관·방침·문의) 공통 스타일
+   styles.css의 색 변수를 그대로 쓰고, 읽는 화면에 필요한 것만 더합니다. */
+
+.doc-shell {
+  width: min(760px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 22px 0 52px;
+}
+
+.doc-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.doc-home {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 750;
+  box-shadow: 0 6px 16px rgba(39, 48, 45, 0.06);
+}
+
+.doc-home:hover {
+  border-color: #c9d8d0;
+}
+
+.doc-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 850;
+  letter-spacing: -0.02em;
+  font-size: 15px;
+}
+
+.doc-brand img {
+  width: 32px;
+  height: 32px;
+  border-radius: 11px;
+  object-fit: cover;
+  border: 2px solid #fff;
+  box-shadow: 0 6px 16px rgba(12, 74, 62, 0.18);
+}
+
+.doc-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  box-shadow: var(--shadow);
+  padding: 26px 22px;
+}
+
+.doc-eyebrow {
+  margin: 0 0 6px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+}
+
+.doc-card h1 {
+  margin: 0 0 10px;
+  font-size: clamp(24px, 5vw, 30px);
+  line-height: 1.25;
+  letter-spacing: -0.035em;
+  font-weight: 850;
+}
+
+.doc-lead {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14.5px;
+  line-height: 1.7;
+}
+
+.doc-date {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.doc-body {
+  margin-top: 22px;
+}
+
+.doc-body h2 {
+  margin: 26px 0 8px;
+  font-size: 15.5px;
+  letter-spacing: -0.01em;
+}
+
+.doc-body h2:first-child {
+  margin-top: 0;
+}
+
+.doc-body p {
+  margin: 0 0 10px;
+  font-size: 14px;
+  line-height: 1.75;
+  color: #3c4744;
+}
+
+.doc-body ul,
+.doc-body ol {
+  margin: 0 0 12px;
+  padding-left: 19px;
+}
+
+.doc-body li {
+  margin-bottom: 6px;
+  font-size: 14px;
+  line-height: 1.75;
+  color: #3c4744;
+}
+
+.doc-body li::marker {
+  color: var(--accent);
+}
+
+.doc-body a {
+  color: var(--accent-strong);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.doc-body strong {
+  color: var(--ink);
+}
+
+.doc-callout {
+  margin: 16px 0;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--mint);
+  border: 1px solid #bfe9d8;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: #1f5f53;
+}
+
+.doc-callout strong {
+  color: #123f35;
+}
+
+.doc-faq {
+  margin-bottom: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.doc-faq summary {
+  cursor: pointer;
+  list-style: none;
+  font-size: 14px;
+  font-weight: 750;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.doc-faq summary::-webkit-details-marker {
+  display: none;
+}
+
+.doc-faq summary::after {
+  content: "▾";
+  color: var(--muted);
+  font-size: 11px;
+  transition: transform 0.15s ease;
+}
+
+.doc-faq[open] summary::after {
+  transform: rotate(180deg);
+}
+
+.doc-faq p {
+  margin: 8px 0 0;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.doc-nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 16px;
+  margin-top: 22px;
+  font-size: 13px;
+}
+
+.doc-nav a {
+  color: var(--accent-strong);
+  font-weight: 700;
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  padding-bottom: 1px;
+}
+
+.doc-nav a:hover {
+  border-bottom-color: currentColor;
+}
+
+.doc-foot {
+  margin-top: 16px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+.doc-foot a {
+  color: inherit;
+}
+
+/* 메인 화면(index.html) 아래쪽 사이트 안내 */
+.site-footer {
+  margin-top: 26px;
+  padding: 20px 6px 8px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+.site-footer p {
+  margin: 0 0 6px;
+}
+
+.site-footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 16px;
+  margin: 8px 0 10px;
+  font-size: 12.5px;
+}
+
+.site-footer nav a {
+  color: var(--accent-strong);
+  font-weight: 700;
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  padding-bottom: 1px;
+}
+
+.site-footer nav a:hover {
+  border-bottom-color: currentColor;
+}
+
+.site-footer a {
+  color: inherit;
+}
+
+@media (max-width: 520px) {
+  .doc-card {
+    padding: 22px 17px;
+    border-radius: 20px;
+  }
+
+  .doc-body h2 {
+    font-size: 15px;
+  }
+}
