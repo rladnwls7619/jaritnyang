@@ -14,7 +14,7 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icons/jaritnyang-cat-192.png" />
     <link rel="apple-touch-icon" href="./icons/jaritnyang-cat-192.png" />
-    <link rel="stylesheet" href="./styles.css?v=ui-5" />
+    <link rel="stylesheet" href="./styles.css?v=ui-6" />
     <title>자릿냥</title>
   </head>
   <body>
@@ -30,6 +30,8 @@
         <div class="points-panel" aria-live="polite">
           <span>내 생선 포인트</span>
           <strong id="pointBalance">0P</strong>
+          <span id="gradeBadge" class="grade-badge" data-grade="0">새끼냥</span>
+          <small id="streakBadge" class="streak-badge">연속 제보 0일</small>
         </div>
         <div class="user-panel" aria-live="polite">
           <span id="userStatus">비회원</span>
@@ -85,7 +87,21 @@
           <div id="storeDetail"></div>
         </section>
       </section>
+
+      <section class="ranking-panel" aria-label="동네 냥 랭킹">
+        <div class="ranking-heading">
+          <div>
+            <p class="eyebrow">자리 제보 랭킹</p>
+            <h2 id="rankingTitle">우리 동네 냥 랭킹</h2>
+          </div>
+          <span id="rankingMyRank" class="ranking-my-rank">내 순위 -위</span>
+        </div>
+        <p class="ranking-note">아직 실제 랭킹 데이터가 없어 가상 닉네임으로 보여주는 데모예요. 내 순위만 내 포인트와 제보 횟수 기준으로 계산해요.</p>
+        <div id="rankingList" class="ranking-list"></div>
+      </section>
     </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 
     <nav class="tabbar" aria-label="하단 메뉴">
@@ -210,6 +226,7 @@
         </div>
 
         <section id="accountSummary" class="account-summary"></section>
+        <p class="gamification-note">등급 기준은 자리냥 50P·제보 3회, 골목대장냥 200P·제보 15회, 자릿냥 마스터 500P·제보 40회예요. 신뢰 점수는 제보 15분 뒤 좌석 상태와 비교한 단순 모델이며, 자연스러운 자리 이동은 일치로 봐요.</p>
 
         <label for="accountNameInput">닉네임</label>
         <div class="inline-form-row">
@@ -263,7 +280,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="./config.js?v=db-5"></script>
     <script src="./supabase-db.js?v=db-5"></script>
-    <script src="./app.js?v=ui-5"></script>
+    <script src="./app.js?v=ui-6"></script>
     <script src="./pwa.js?v=db-5"></script>
   </body>
 </html>

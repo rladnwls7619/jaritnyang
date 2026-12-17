@@ -81,6 +81,28 @@ const GOOGLE_PLACES_NEARBY_ENDPOINT = "/api/google-places-nearby";
 const POINT_COOLDOWN_MS = 60 * 60 * 1000;
 const VERIFIED_VISIT_AD_FEE = 300;
 const TIMER_REFRESH_MS = 1000;
+// ── 등급 · 스트릭 · 랭킹 ──
+// 등급은 포인트와 제보 횟수를 모두 채워야 오른다 (포인트만 모아서는 못 오름).
+const GRADES = [
+  { name: "새끼냥", minPoints: 0, minReports: 0 },
+  { name: "자리냥", minPoints: 50, minReports: 3 },
+  { name: "골목대장냥", minPoints: 200, minReports: 15 },
+  { name: "자릿냥 마스터", minPoints: 500, minReports: 40 },
+];
+const REPORT_POINT_DAILY_CAP = 30; // 제보 포인트 하루 한도 (어뷰징 방지)
+const REPORT_DEDUPE_MS = 30 * 60 * 1000; // 같은 좌석 같은 제보는 30분 내 중복 반영 안 함
+const ACCURACY_CHECK_MS = 15 * 60 * 1000; // 제보 15분 뒤 상태와 비교해 신뢰 점수 반영
+// 동네 랭킹 데모 데이터 (실제 이용자 데이터 아님 — 화면에도 데모로 표시)
+const DEMO_RANKING = [
+  { name: "창가자리냥", points: 620, reports: 48, streak: 12 },
+  { name: "콘센트헌터", points: 480, reports: 36, streak: 9 },
+  { name: "오스카친구", points: 355, reports: 27, streak: 7 },
+  { name: "조용한작업냥", points: 260, reports: 19, streak: 5 },
+  { name: "점심자리요정", points: 180, reports: 14, streak: 4 },
+  { name: "스터디냥이", points: 120, reports: 9, streak: 3 },
+  { name: "카페순례냥", points: 75, reports: 5, streak: 2 },
+  { name: "첫제보냥", points: 40, reports: 2, streak: 1 },
+];
 
 const seedStores = [
   createStore("gangnam-cafe-luna", "카페 루나 강남", "cafe", "서울 강남구 테헤란로 22길", 12, "콘센트 좌석과 2인석이 많은 카페", 37.501, 127.039),
@@ -109,6 +131,13 @@ let seatSessionChannel = null;
 const storeList = document.querySelector("#storeList");
 const storeDetail = document.querySelector("#storeDetail");
 const pointBalance = document.querySelector("#pointBalance");
+const gradeBadge = document.querySelector("#gradeBadge");
+const streakBadge = document.querySelector("#streakBadge");
+const rankingTitle = document.querySelector("#rankingTitle");
+const rankingList = document.querySelector("#rankingList");
+const rankingMyRank = document.querySelector("#rankingMyRank");
+const toast = document.querySelector("#toast");
+let toastTimer = null;
 const userStatus = document.querySelector("#userStatus");
 const authButton = document.querySelector("#authButton");
 const accountButton = document.querySelector("#accountButton");
@@ -183,6 +212,7 @@ resetDemoButton.addEventListener("click", () => {
   const fresh = getInitialState();
   state.stores = fresh.stores;
   state.points = fresh.points;
+  state.gamification = fresh.gamification;
   state.lastPointEarnedAt = fresh.lastPointEarnedAt;
   state.currentUser = fresh.currentUser;
   state.billingEvents = fresh.billingEvents;
@@ -294,6 +324,7 @@ checkInForm.addEventListener("submit", (event) => {
     `${formatClock(now)} ${seat.label} 이용 예정 시간이 ${durationMinutes}분으로 등록되었습니다.`,
     ...store.activity.filter((item) => !item.includes("아직 등록된")),
   ].slice(0, 5);
+  recordReport({ type: "check-in", label: "자리 맡기 제보", store, seat, status: "occupied", points: 5 });
 
   saveState();
   checkInDialog.close();
@@ -371,6 +402,7 @@ function getInitialState() {
   seedOccupancy(stores, now);
   return {
     points: 0,
+    gamification: createGamificationState(),
     lastPointEarnedAt: null,
     currentUser: null,
     billingEvents: [],
@@ -415,6 +447,7 @@ function loadState() {
     parsed.billingEvents = Array.isArray(parsed.billingEvents) ? parsed.billingEvents : [];
     parsed.lastPointEarnedAt = Number.isFinite(parsed.lastPointEarnedAt) ? parsed.lastPointEarnedAt : null;
     parsed.points = Number.isFinite(parsed.points) ? Math.max(0, parsed.points) : 0;
+    parsed.gamification = normalizeGamification(parsed.gamification);
     parsed.activeSeat ||= null;
     parsed.stores = parsed.stores.filter((store) => store && Array.isArray(store.seats) && store.seats.length);
     if (!parsed.stores.length) return getInitialState();
@@ -575,7 +608,11 @@ function renderAccountDialog(data) {
   const user = state.currentUser;
   const profile = data.profile || {};
   const pointBalanceValue = profile.point_balance ?? state.points ?? 0;
-  const trustScore = profile.trust_score ?? 70;
+  const gamification = ensureGamification();
+  const grade = getGradeInfo(pointBalanceValue, gamification.reportCount);
+  const streak = getStreakInfo(gamification.reportDates);
+  const trust = getTrustInfo();
+  const myRank = getRankingEntries().find((entry) => entry.isMe)?.rank;
   accountNameInput.value = profile.display_name || user.name || "";
   accountSummary.innerHTML = `
     <div class="account-metric">
@@ -591,8 +628,33 @@ function renderAccountDialog(data) {
       <strong>${pointBalanceValue}P</strong>
     </div>
     <div class="account-metric">
-      <span>냥뢰도</span>
-      <strong>${trustScore}%</strong>
+      <span>등급</span>
+      <strong><span class="grade-chip" data-grade="${grade.index}">${grade.name}</span></strong>
+    </div>
+    <div class="account-metric">
+      <span>연속 제보</span>
+      <strong>${streak.current}일</strong>
+      <small>최고 ${streak.best}일${streak.reportedToday ? " · 오늘 제보 완료" : " · 오늘 제보하면 이어져요"}</small>
+    </div>
+    <div class="account-metric">
+      <span>제보 횟수</span>
+      <strong>${gamification.reportCount}회</strong>
+    </div>
+    <div class="account-metric">
+      <span>신뢰 점수</span>
+      <strong>${trust.measured ? `${trust.score}%` : "측정 중"}</strong>
+      <small>${trust.measured ? `일치 ${trust.confirmed}/${trust.total}` : "제보 15분 뒤부터 반영"}${trust.pending ? ` · 확인 대기 ${trust.pending}건` : ""}</small>
+    </div>
+    <div class="account-metric">
+      <span>동네 순위 (데모)</span>
+      <strong>${myRank}위</strong>
+      <small>가상 닉네임 기준 데모 랭킹</small>
+    </div>
+    <div class="account-metric grade-progress">
+      <span>다음 등급</span>
+      <strong>${formatGradeProgress(grade)}</strong>
+      <div class="progress-bar" role="progressbar" aria-valuenow="${grade.progress}" aria-valuemin="0" aria-valuemax="100" aria-label="다음 등급 진행률"><i style="width:${grade.progress}%"></i></div>
+      <small>진행률 ${grade.progress}% · 포인트와 제보 횟수를 모두 채워야 올라요</small>
     </div>
   `;
   accountSessions.innerHTML = renderAccountItems(
@@ -642,9 +704,11 @@ function getDemoAccountData() {
           },
         ]
       : [],
-    pointEvents: state.points
-      ? [{ amount: state.points, reason: "demo_balance", created_at: state.currentUser?.signedInAt }]
-      : [],
+    pointEvents: ensureGamification().pointHistory.length
+      ? ensureGamification().pointHistory
+      : state.points
+        ? [{ amount: state.points, reason: "기존 보유 포인트", created_at: state.currentUser?.signedInAt }]
+        : [],
     verifiedVisits: [],
     billingEvents: state.billingEvents || [],
   };
@@ -932,18 +996,315 @@ function mergeStores(stores) {
   });
 }
 
+
+// ── 등급 · 스트릭 · 정확도 · 랭킹 로직 ──
+function createGamificationState() {
+  return {
+    reportCount: 0,
+    reportDates: [], // "YYYY-MM-DD" (로컬 날짜) — 스트릭 계산용
+    accuracyConfirmed: 0,
+    accuracyTotal: 0,
+    pendingReports: [], // 15분 뒤 상태 비교 대기 중인 제보
+    pointHistory: [], // { amount, reason, created_at }
+    reportPointsByDate: {}, // 날짜별 제보 포인트 합계 (하루 한도용)
+    lastReportAtByKey: {}, // 중복 제보 방지용
+  };
+}
+
+function normalizeGamification(value) {
+  const base = createGamificationState();
+  if (!value || typeof value !== "object") return base;
+  base.reportCount = Number.isFinite(value.reportCount) ? Math.max(0, Math.floor(value.reportCount)) : 0;
+  base.reportDates = Array.isArray(value.reportDates)
+    ? [...new Set(value.reportDates.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].slice(-120)
+    : [];
+  base.accuracyConfirmed = Number.isFinite(value.accuracyConfirmed) ? Math.max(0, Math.floor(value.accuracyConfirmed)) : 0;
+  base.accuracyTotal = Number.isFinite(value.accuracyTotal)
+    ? Math.max(base.accuracyConfirmed, Math.floor(value.accuracyTotal))
+    : base.accuracyConfirmed;
+  base.pendingReports = Array.isArray(value.pendingReports)
+    ? value.pendingReports.filter((r) => r && r.storeId && r.seatId && Number.isFinite(r.checkAt)).slice(-50)
+    : [];
+  base.pointHistory = Array.isArray(value.pointHistory)
+    ? value.pointHistory.filter((e) => e && Number.isFinite(e.amount)).slice(0, 30)
+    : [];
+  base.reportPointsByDate =
+    value.reportPointsByDate && typeof value.reportPointsByDate === "object" ? value.reportPointsByDate : {};
+  base.lastReportAtByKey =
+    value.lastReportAtByKey && typeof value.lastReportAtByKey === "object" ? value.lastReportAtByKey : {};
+  return base;
+}
+
+function ensureGamification() {
+  if (!state.gamification || typeof state.gamification !== "object") {
+    state.gamification = createGamificationState();
+  }
+  return state.gamification;
+}
+
+function getGradeInfo(points = state.points, reportCount = ensureGamification().reportCount) {
+  let index = 0;
+  GRADES.forEach((grade, i) => {
+    if (points >= grade.minPoints && reportCount >= grade.minReports) index = i;
+  });
+  const current = GRADES[index];
+  const next = GRADES[index + 1] || null;
+  let progress = 100;
+  if (next) {
+    const pointRatio = Math.min(1, Math.max(0, (points - current.minPoints) / (next.minPoints - current.minPoints)));
+    const reportRatio = Math.min(1, Math.max(0, (reportCount - current.minReports) / (next.minReports - current.minReports)));
+    progress = Math.round(((pointRatio + reportRatio) / 2) * 100);
+  }
+  return {
+    ...current,
+    index,
+    next,
+    progress,
+    remainingPoints: next ? Math.max(0, next.minPoints - points) : 0,
+    remainingReports: next ? Math.max(0, next.minReports - reportCount) : 0,
+  };
+}
+
+function formatGradeProgress(info) {
+  if (!info.next) return "최고 등급이에요";
+  const parts = [];
+  if (info.remainingPoints > 0) parts.push(`${info.remainingPoints}P`);
+  if (info.remainingReports > 0) parts.push(`제보 ${info.remainingReports}회`);
+  return `${info.next.name}까지 ${parts.join(" · ")} 남음`;
+}
+
+function toDateKey(time) {
+  const d = new Date(time);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function shiftDateKey(key, days) {
+  const [y, m, d] = key.split("-").map(Number);
+  const date = new Date(y, m - 1, d + days);
+  return toDateKey(date.getTime());
+}
+
+function getStreakInfo(dates = ensureGamification().reportDates, now = Date.now()) {
+  const set = new Set(dates);
+  const today = toDateKey(now);
+  const reportedToday = set.has(today);
+  // 오늘 아직 제보 전이어도 어제까지 이어졌으면 스트릭은 살아 있는 것으로 본다.
+  let cursor = reportedToday ? today : set.has(shiftDateKey(today, -1)) ? shiftDateKey(today, -1) : null;
+  let current = 0;
+  while (cursor && set.has(cursor)) {
+    current += 1;
+    cursor = shiftDateKey(cursor, -1);
+  }
+  let best = 0;
+  [...set].sort().forEach((key) => {
+    let length = 1;
+    let prev = shiftDateKey(key, -1);
+    while (set.has(prev)) {
+      length += 1;
+      prev = shiftDateKey(prev, -1);
+    }
+    best = Math.max(best, length);
+  });
+  return { current, best, reportedToday };
+}
+
+function getTrustInfo() {
+  const g = ensureGamification();
+  // 표본이 적을 때 점수가 널뛰지 않게 70%에서 시작하는 단순 보정 모델.
+  const score = Math.round(((g.accuracyConfirmed + 7) / (g.accuracyTotal + 10)) * 100);
+  return {
+    score,
+    confirmed: g.accuracyConfirmed,
+    total: g.accuracyTotal,
+    pending: g.pendingReports.length,
+    measured: g.accuracyTotal > 0,
+  };
+}
+
+// 좌석 업데이트/제보를 기록하고 포인트·등급·스트릭 피드백을 준다.
+// points: 하루 한도가 적용되는 제보 포인트 / bonusPoints: 기존 규칙(일찍 비우기 등)으로 이미 확정된 포인트
+function recordReport({ type, label, store, seat, status, points = 0, bonusPoints = 0, countReport = true, trackAccuracy = true, notify = true }) {
+  const g = ensureGamification();
+  const now = Date.now();
+  const before = getGradeInfo();
+
+  if (countReport && store && seat) {
+    const key = `${store.id}:${seat.id}:${type}`;
+    if (now - (g.lastReportAtByKey[key] || 0) < REPORT_DEDUPE_MS) {
+      if (notify) showToast("같은 좌석 제보는 30분 뒤에 다시 반영돼요");
+      return { counted: false, awarded: 0 };
+    }
+    g.lastReportAtByKey[key] = now;
+  }
+
+  if (countReport) {
+    g.reportCount += 1;
+    const today = toDateKey(now);
+    if (!g.reportDates.includes(today)) g.reportDates.push(today);
+  }
+
+  let awarded = 0;
+  if (points > 0) {
+    const today = toDateKey(now);
+    const earnedToday = g.reportPointsByDate[today] || 0;
+    awarded = Math.min(points, Math.max(0, REPORT_POINT_DAILY_CAP - earnedToday));
+    g.reportPointsByDate[today] = earnedToday + awarded;
+  }
+  const totalAwarded = awarded + bonusPoints;
+  if (totalAwarded > 0) {
+    state.points += totalAwarded;
+    g.pointHistory.unshift({ amount: totalAwarded, reason: label, created_at: now });
+    g.pointHistory = g.pointHistory.slice(0, 30);
+  }
+
+  if (trackAccuracy && store && seat && status) {
+    // 같은 좌석의 이전 대기 제보는 새 제보로 대체한다 (스스로 정정한 경우 벌점 없음).
+    g.pendingReports = g.pendingReports.filter((r) => !(r.storeId === store.id && r.seatId === seat.id));
+    g.pendingReports.push({
+      storeId: store.id,
+      seatId: seat.id,
+      status,
+      reportedAt: now,
+      checkAt: now + ACCURACY_CHECK_MS,
+      seatStartedAt: seat.startedAt || null,
+      seatExpectedEndAt: seat.expectedEndAt || null,
+    });
+    g.pendingReports = g.pendingReports.slice(-50);
+  }
+
+  const after = getGradeInfo();
+  if (notify) {
+    const streak = getStreakInfo(g.reportDates, now);
+    const parts = [label];
+    if (totalAwarded > 0) parts.push(`+${totalAwarded}P`);
+    else if (points > 0) parts.push("오늘 제보 포인트 한도 도달");
+    if (countReport) parts.push(`연속 제보 ${streak.current}일`);
+    parts.push(after.index > before.index ? `등급 상승! ${after.name}` : formatGradeProgress(after));
+    showToast(parts.join(" · "));
+  }
+  return { counted: countReport, awarded: totalAwarded, gradeUp: after.index > before.index };
+}
+
+// 제보 15분 뒤 좌석 상태와 비교해 신뢰 점수에 반영한다.
+// 자연스러운 자리 이동(예정 시간 종료, 빈자리에 새 손님)은 일치로 본다.
+function resolvePendingReports({ notify = false } = {}) {
+  const g = ensureGamification();
+  const now = Date.now();
+  const due = g.pendingReports.filter((r) => r.checkAt <= now);
+  if (!due.length) return false;
+  g.pendingReports = g.pendingReports.filter((r) => r.checkAt > now);
+  let changed = false;
+  due.forEach((report) => {
+    const store = state.stores.find((item) => item.id === report.storeId);
+    const seat = store?.seats.find((item) => item.id === report.seatId);
+    if (!seat) return;
+    let confirmed = seat.status === report.status;
+    if (!confirmed && report.status === "occupied" && seat.status === "available") {
+      confirmed = Boolean(report.seatExpectedEndAt && report.seatExpectedEndAt <= now);
+    }
+    if (!confirmed && report.status === "available" && seat.status === "occupied") {
+      confirmed = Boolean(seat.startedAt && seat.startedAt > report.reportedAt + 5 * 60 * 1000);
+    }
+    g.accuracyTotal += 1;
+    if (confirmed) g.accuracyConfirmed += 1;
+    changed = true;
+  });
+  if (changed) {
+    saveState();
+    if (notify) {
+      const trust = getTrustInfo();
+      showToast(`제보 정확도가 반영됐어요 · 신뢰 점수 ${trust.score}% (일치 ${trust.confirmed}/${trust.total})`);
+    }
+  }
+  return changed;
+}
+
+function showToast(message) {
+  if (!toast) return;
+  toast.textContent = message;
+  toast.classList.add("show");
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => toast.classList.remove("show"), 4200);
+}
+
+function getRankingEntries() {
+  const g = ensureGamification();
+  const me = {
+    name: state.currentUser?.name || "나",
+    points: state.points,
+    reports: g.reportCount,
+    streak: getStreakInfo(g.reportDates).current,
+    isMe: true,
+  };
+  const entries = [...DEMO_RANKING.map((entry) => ({ ...entry, isMe: false })), me].sort(
+    (a, b) => b.points - a.points || b.reports - a.reports || a.name.localeCompare(b.name, "ko"),
+  );
+  let rank = 0;
+  entries.forEach((entry, i) => {
+    if (i === 0 || entry.points !== entries[i - 1].points || entry.reports !== entries[i - 1].reports) {
+      rank = i + 1;
+    }
+    entry.rank = rank;
+  });
+  return entries;
+}
+
+function renderGamificationHeader() {
+  const info = getGradeInfo();
+  const streak = getStreakInfo();
+  if (gradeBadge) {
+    gradeBadge.textContent = info.name;
+    gradeBadge.dataset.grade = String(info.index);
+    gradeBadge.title = formatGradeProgress(info);
+  }
+  if (streakBadge) {
+    streakBadge.textContent =
+      streak.current > 0 ? `연속 제보 ${streak.current}일` : "오늘 첫 제보를 해보세요";
+  }
+}
+
+function renderRanking() {
+  if (!rankingList) return;
+  const store = getSelectedStore();
+  const district = store?.address?.match(/([가-힣]+구|[가-힣]+동)/)?.[1] || "우리 동네";
+  if (rankingTitle) rankingTitle.textContent = `${district} 냥 랭킹`;
+  const entries = getRankingEntries();
+  const me = entries.find((entry) => entry.isMe);
+  if (rankingMyRank) rankingMyRank.textContent = `내 순위 ${me.rank}위 · ${me.points}P`;
+  rankingList.innerHTML = entries
+    .map((entry) => {
+      const grade = getGradeInfo(entry.points, entry.reports);
+      return `
+        <div class="ranking-row ${entry.isMe ? "is-me" : ""}">
+          <span class="ranking-rank ${entry.rank <= 3 ? "top" : ""}">${entry.rank}</span>
+          <div class="ranking-user">
+            <strong>${escapeHtml(entry.name)}${entry.isMe ? " (나)" : ""}</strong>
+            <span>제보 ${entry.reports}회 · 연속 ${entry.streak}일</span>
+          </div>
+          <span class="grade-chip" data-grade="${grade.index}">${grade.name}</span>
+          <strong class="ranking-points">${entry.points}P</strong>
+        </div>`;
+    })
+    .join("");
+}
+
 function render() {
   expireSeats();
+  resolvePendingReports();
   state.stores.forEach(ensureStoreShape);
   pointBalance.textContent = `${state.points}P`;
+  renderGamificationHeader();
+  renderRanking();
   renderUserPanel();
   renderStoreList();
   renderStoreDetail();
 }
 
 function tickLiveTimers() {
+  const accuracyChanged = resolvePendingReports({ notify: true });
   const expired = expireSeats();
-  if (expired) {
+  if (expired || accuracyChanged) {
     render();
     return;
   }
@@ -989,7 +1350,7 @@ function renderUserPanel() {
     authButton.textContent = "로그인";
     return;
   }
-  userStatus.textContent = `${state.currentUser.name} · ${getAuthMethodLabel(state.currentUser.method)}`;
+  userStatus.textContent = `${state.currentUser.name} · ${getGradeInfo().name} · ${getAuthMethodLabel(state.currentUser.method)}`;
   authButton.textContent = "로그아웃";
 }
 
@@ -1378,7 +1739,6 @@ function releaseCurrentSeat(earnPoints) {
   const earned = canEarnPoints ? Math.min(50, Math.max(5, minutesEarly)) : 0;
   const remoteSessionId = seat.remoteSessionId || active.remoteSessionId;
 
-  state.points += earned;
   if (earned > 0) state.lastPointEarnedAt = now;
   store.activity = [
     earned > 0
@@ -1400,6 +1760,18 @@ function releaseCurrentSeat(earnPoints) {
   seat.remoteSessionId = null;
   state.activeSeat = null;
   void syncEndSeatSession(remoteSessionId);
+  // 직접 비운 경우에만 제보로 센다. 다른 자리로 옮기며 자동 해제된 경우는 상태만 갱신한다.
+  recordReport({
+    type: "release",
+    label: earned > 0 ? "일찍 비우기 제보" : "자리 비움 제보",
+    store,
+    seat,
+    status: "available",
+    points: earnPoints ? 5 : 0,
+    bonusPoints: earned,
+    countReport: earnPoints,
+    notify: earnPoints,
+  });
 }
 
 function verifyCurrentVisit() {
@@ -1424,6 +1796,21 @@ function verifyCurrentVisit() {
   seat.verifiedAt = now;
   state.activeSeat.verifiedAt = now;
   recordVerifiedVisit(store, now);
+  const gamification = ensureGamification();
+  gamification.pendingReports = gamification.pendingReports.filter(
+    (r) => !(r.storeId === store.id && r.seatId === seat.id),
+  );
+  gamification.accuracyConfirmed += 1;
+  gamification.accuracyTotal += 1;
+  recordReport({
+    type: "verify-visit",
+    label: "방문 인증 제보",
+    store,
+    seat,
+    status: "occupied",
+    points: 10,
+    trackAccuracy: false,
+  });
   void syncVerifiedVisit(store, seat);
   store.activity = [
     `${formatClock(now)} ${state.currentUser.name}님의 실제 방문이 인증되었습니다.`,
@@ -1644,6 +2031,14 @@ function toggleSeatStatus(store, seat) {
     `${formatClock(now)} 매장주가 ${seat.label} 상태를 수정했습니다.`,
     ...store.activity.filter((item) => !item.includes("아직 등록된")),
   ].slice(0, 5);
+  recordReport({
+    type: "owner-toggle",
+    label: seat.status === "occupied" ? "좌석 사용중 업데이트" : "좌석 빈자리 업데이트",
+    store,
+    seat,
+    status: seat.status,
+    points: 3,
+  });
 }
 
 function sortStoresByDistance(location) {
